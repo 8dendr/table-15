@@ -1,6 +1,12 @@
 # Scout · Table 15
 
-Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo.
+**Independence, within reach.**
+
+Our goal is to help blind and visually impaired people find their belongings and manage their workspace independently. With Scout, we want people to be able to ask where an item is, hear what has moved, and choose whether to have the robot bring it within reach or put it back where they prefer.
+
+## What the prototype does today
+
+Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo. Spoken descriptions of the workspace and reports of what has changed are planned features.
 
 [Open the SO-101 digital twin](twin/README.md) to replay the pen pickup and gripper check, explore joint limits or watch live read-only RUA telemetry.
 
