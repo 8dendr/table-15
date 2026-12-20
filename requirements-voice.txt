@@ -1,0 +1,2 @@
+openai[realtime]==3.74.1
+sounddevice==0.5.6
