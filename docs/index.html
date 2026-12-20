@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f7f4">
+<title>Red pen pickup · Table 15</title>
+<meta name="description" content="Replay four SO-101 pen pickups from two cameras. Compare the 11.68-second lift with the three attempts that slipped.">
+<meta property="og:title" content="Red pen pickup · Table 15">
+<meta property="og:description" content="Four attempts under 15 seconds. One held the pen. Watch the two camera views and inspect the measured motion.">
+<meta property="og:image" content="https://8dendr.github.io/table-15/assets/proof-held.jpg">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/review.css">
+<script defer src="assets/runs.js"></script>
+<script defer src="assets/review.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="away" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5.8 3.6a1 1 0 0 1 1.5-.86l14.1 8.4a1 1 0 0 1 0 1.72l-14.1 8.4a1 1 0 0 1-1.5-.86z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="5" stroke-linecap="butt" d="M7 3v18M17 3v18"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M5 20h14M12 3v12m-5-5 5 5 5-5"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3"/></symbol>
+</svg>
+<header>
+ <div class="wrap mast">
+  <a href="#review" class="brand"><img src="assets/mark.svg" width="34" height="34" alt="">Table 15</a>
+  <span class="event">Hebbian Robotics Hackathon</span>
+  <nav aria-label="Report"><a href="#review">Replay</a><a href="#trials">Trials</a><a href="#research">Papers</a></nav>
+  <a class="repo" href="https://github.com/8dendr/table-15">GitHub <svg><use href="#away"/></svg></a>
+ </div>
+</header>
+<main class="wrap">
+<section id="review" aria-labelledby="heading">
+ <div class="intro">
+  <div><div class="eyebrow"><i></i> SO-101 &nbsp; / &nbsp; RUA Cloud &nbsp; / &nbsp; Trial report</div>
+   <h1 id="heading">Red pen pickup<span>.</span></h1>
+   <p>Four attempts finished under 15 seconds. Only the fourth kept the pen.</p>
+  </div>
+  <div class="metric"><div id="duration">11.68<span> s</span></div><div class="mono" id="margin">3.32 s under the target</div></div>
+ </div>
+ <div class="lab" id="lab">
+  <div class="toolbar">
+   <div class="arrows">
+    <button id="prev" aria-label="Previous trial"><svg><use href="#right"/></svg></button><button id="next" aria-label="Next trial"><svg><use href="#right"/></svg></button>
+   </div>
+   <div class="selection" aria-live="polite"><span class="mono" id="count">Trial 04 / 04</span><strong id="target">Mid-barrel</strong></div>
+   <span id="status" class="status good">Held</span>
+  </div>
+  <div class="deck">
+   <div class="screen">
+    <div class="picture" id="picture">
+     <video muted playsinline preload="metadata" aria-label="Cropped RealSense side view of the selected pickup" id="movie" poster="assets/4-last.jpg" src="assets/4.mp4"></video>
+     <div class="badge"><b></b>RealSense D435</div>
+     <div id="frameLabel" class="badge right">Last frame</div>
+     <button id="bigPlay" aria-label="Play trial"><svg><use href="#play"/></svg></button>
+     <div id="fallback" hidden>Playback unavailable. <a id="openClip" href="assets/4.mp4">Open the recording</a></div>
+    </div>
+    <div class="controls">
+     <button class="playBtn" id="playing" aria-label="Play"><svg><use href="#play"/></svg></button>
+     <span class="clock"><b id="elapsed">0.00</b><span> / </span><span id="total">11.68</span></span>
+     <input id="seek" type="range" min="0" max="11.68" value="0" step=".01" aria-label="Replay position in seconds">
+     <select id="rate" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+     <button id="expandBtn" aria-label="Full screen"><svg><use href="#expand"/></svg></button>
+    </div>
+   </div>
+   <aside>
+    <div class="snap">
+     <div id="photo"><img id="wrist" src="assets/4-hover.jpg" alt="Wrist camera still with a ring marking the black grip"><span id="ring"></span></div>
+     <div class="badge">Wrist still</div><div class="badge right" id="snapTime">5.35 s</div>
+     <div id="pending" hidden>Waiting for first wrist frame</div>
+    </div>
+    <div class="telemetry">
+     <div class="chartTop"><span class="mono">Tool height</span><strong id="z">42.5 <small>mm</small></strong></div>
+     <svg id="plot" viewBox="0 0 360 86" preserveAspectRatio="none" role="img" aria-label="Tool height over the trial">
+      <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f05433" stop-opacity=".20"/><stop offset="1" stop-color="#f05433" stop-opacity="0"/></linearGradient></defs>
+      <path class="grid" d="M0 12H360M0 44H360M0 76H360"/>
+      <path id="wash" fill="url(#fade)" stroke="none"/><path id="curve"/>
+      <path id="cursor" d="M353 2v82"/><circle id="point" r="4.3" cx="353" cy="23"/>
+     </svg>
+     <div class="plotLabels mono"><span>0 s</span><span id="minimum">Low 4.2 mm</span><span id="plotEnd">11.68 s</span></div>
+    </div>
+   </aside>
+  </div>
+  <div class="chapters" aria-label="Jump to a moment in the trial" id="chapters"></div>
+  <p class="caption" id="caption">The arm recognized the black grip, then closed on the red barrel nearer the midpoint. Both ends cleared the table.</p>
+ </div>
+ <noscript><p>Enable JavaScript for the synchronized review, or <a href="assets/4.mp4">open the recorded lift</a>.</p></noscript>
+</section>
+<section id="trials">
+ <div class="sectiontop">
+  <div><div class="eyebrow">01 &nbsp; / &nbsp; Results</div><h2>Where the pen slipped</h2></div>
+  <div class="downloads"><a download href="assets/trials.csv"><svg><use href="#down"/></svg>Trials CSV</a><a download href="assets/samples.csv"><svg><use href="#down"/></svg>Motion CSV</a></div>
+ </div>
+ <p class="lede">The lower grip lifted both ends in trial 03, but the pen twisted free. Trial 04 moved the pinch point about 28 mm toward the clicker and went slightly lower. With several settings changed together, one hold can’t tell us which change mattered most.</p>
+ <div id="rows">
+  <div class="row head mono"><span>Trial</span><span>Target</span><span class="optional">Offset</span><span class="optional">Lowest Z</span><span>Time</span><span>Result</span><span></span></div>
+ </div>
+ <p class="footnote">Select a row to replay it. Offset runs from the center of the black grip toward the clicker. Lowest Z is the lowest sampled tool position in the robot model. Finger clearance and pen height differ from this reading.</p>
+ <div class="proof">
+  <figure><img loading="lazy" src="assets/proof-start.jpg" alt="Open space between the gripper and the red pen on the desk"><figcaption><b>Locate</b> 1.24 s</figcaption></figure>
+  <figure><img loading="lazy" src="assets/proof-contact.jpg" alt="The gripper closes around the red barrel"><figcaption><b>Grip</b> 8.82 s</figcaption></figure>
+  <figure><img loading="lazy" src="assets/proof-lift.jpg" alt="Both ends lifted above the shadow on the desk"><figcaption><b>Lift</b> 11.15 s</figcaption></figure>
+  <figure><img loading="lazy" src="assets/proof-held.jpg" alt="The pen remains suspended in a later camera check"><figcaption><b>Still held</b> +12 s</figcaption></figure>
+ </div>
+ <details open>
+  <summary>How we verified trial 04</summary>
+  <p>RUA recorded all five steps as complete. Near the top of the lift, the scene monitor flagged a change and requested a hold. The side recording ends at 11.23 s. The replay holds that last frame until the 11.68 s job result. The monitoring script flagged the run for review.</p>
+  <p>Separate camera checks about 5, 9 and 12 seconds after completion showed the pen still above the desk. The final image above comes from that last check. The arm later released the pen onto the empty table. There was no handoff to a person.</p>
+ </details>
+ <details>
+  <summary>Later hold and release</summary>
+  <p>A separate image 6 minutes 33 seconds after the lift still showed the pen suspended. On request, the gripper opened over the clear tabletop. All five arm joint readings stayed unchanged to the reported precision. These two snapshots come from a different camera angle.</p>
+  <div class="proof release">
+   <figure><img loading="lazy" src="assets/release-held.jpg" alt="Red pen in the closed gripper several minutes later"><figcaption><b>Before release</b> +6 min 33 s</figcaption></figure>
+   <figure><img loading="lazy" src="assets/release-open.jpg" alt="Open gripper and red pen resting on the table"><figcaption><b>After release</b> +6 min 43 s</figcaption></figure>
+  </div>
+ </details>
+ <details>
+  <summary>Timing, cameras and exclusions</summary>
+  <p>Each timer starts with live robot checks from a staged pose near the pen. It ends when the lift job returns. It excludes arranging the desk, preparing and previewing the path, loading TensorFlow and subsequent hold checks. Trial 03 includes an extra 0.65 s of replay after the timer stops to show the slip.</p>
+  <p>The RealSense D435 supplied side-view RGB frames. The wrist camera supplied two stills per trial. The ring marks the observed black grip. OpenCV fitted the pen axis and TensorFlow scored fixed red-and-black templates. The arm executed a precomputed route after visual checks at the start and near the pen. All motion was supervised.</p>
+  <p>The chart joins sampled tool positions and the final job reading. The phase markers use recorded command times and approximate contact and lift times from the jaw and height samples. Camera and encoder timestamps may differ slightly.</p>
+  <p>These are the four completed two-camera cycles. Four checks ended before motion and one approach stopped when a hand crossed the scene. A separate 9.48 s test started already aligned over the pen and ended with its tail touching the table. Those runs are excluded from the comparison. The four trials used different starting positions and settings.</p>
+ </details>
+</section>
+<section id="research">
+ <div class="eyebrow">02 &nbsp; / &nbsp; Research</div><h2>What to test next</h2>
+ <p class="lede">All four runs met the time target. The next test should repeat the same starting pose and change only the grasp point, then check whether both ends stay clear for 10 seconds.</p>
+ <div class="papers">
+  <a href="https://arxiv.org/abs/2205.01048"><span class="mono">Liu et al. · 2022</span><h3>Balance the load <svg><use href="#away"/></svg></h3><p>The authors use joint torque and RGB-D data to estimate a rod’s center of mass in simulation. Our trial used the visible midpoint as a proxy. A pen’s clip and refill can shift its balance.</p></a>
+  <a href="https://arxiv.org/abs/2203.12677"><span class="mono">Hsu et al. · 2022</span><h3>Use both viewpoints <svg><use href="#away"/></svg></h3><p>A wrist view can lose parts of the object. In these trials the tip sometimes left the frame. Keep the side view for orientation and the wrist view for the closing point.</p></a>
+  <a href="https://arxiv.org/abs/1804.05172"><span class="mono">Morrison et al. · 2018</span><h3>Update during approach <svg><use href="#away"/></svg></h3><p>GG-CNN predicts grasps from depth images in a single pass. Its authors ran a loop at up to 50 Hz. Test whether local frame processing can reduce pauses on this hardware.</p></a>
+  <a href="https://arxiv.org/abs/2001.05650"><span class="mono">Haviland et al. · 2020</span><h3>Correct the final approach <svg><use href="#away"/></svg></h3><p>RGB features can guide a grasp when close-range depth fails. Compare a wrist-based correction with our current pass-or-stop check before the jaws close.</p></a>
+  <a href="https://arxiv.org/abs/2003.02401"><span class="mono">Ichnowski et al. · 2020</span><h3>Plan grasp and path together <svg><use href="#away"/></svg></h3><p>GOMP considers different grasps alongside motion time and obstacles. Compare several reachable barrel positions with the same joint limits.</p></a>
+  <a href="https://arxiv.org/abs/2007.12952"><span class="mono">Ortenzi et al. · 2022 revision</span><h3>Measure the handoff separately <svg><use href="#away"/></svg></h3><p>The review separates agreeing on a transfer location from the physical exchange. A successful pickup leaves the questions of receiver readiness and release timing open.</p></a>
+ </div>
+</section>
+</main>
+<footer class="wrap"><span>Table 15 &nbsp; / &nbsp; SO-101</span><span>Recorded trials only</span><a href="#review">Back to replay ↑</a></footer>
+</body>
+</html>

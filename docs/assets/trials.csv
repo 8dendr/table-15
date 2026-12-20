@@ -1,0 +1,5 @@
+trial,target,planned_mm_from_grip_center_toward_barrel,elapsed_s,lowest_sampled_tool_z_mm,final_tool_z_mm,outcome
+1,Rear of grip,9.8,11.7644,6.3051,50.9,Slipped
+2,Center of grip,1.8,11.9238,6.4677,48.9,Slipped
+3,Lower on grip,1.8,12.1359,4.8653,45.2,Slipped
+4,Mid-barrel,30.0,11.6764,4.2242,42.5,Held
