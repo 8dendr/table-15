@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Scout · Robot workspace</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:," />
+    <script src="/table.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#overview"><span class="logo" data-icon="scout"></span>Scout</a>
+        <nav aria-label="Workspace">
+          <a href="#overview" class="selected"><i data-icon="grid"></i>Overview</a>
+          <a href="#memory"><i data-icon="layers"></i>Memory</a>
+          <a href="#activity"><i data-icon="activity"></i>Activity</a>
+        </nav>
+        <details id="cloud">
+          <summary>
+            <i data-icon="cloud"></i><span id="connection">Connecting</span><i data-icon="down"></i>
+          </summary>
+          <div class="popover" id="syncInfo"></div>
+        </details>
+        <span class="node"><i data-icon="desktop"></i><span id="node"></span></span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="connectionError" hidden>
+        Lost the local connection. Controls are paused while Scout reconnects.
+      </div>
+      <div class="heading">
+        <div class="line">
+          <h1 id="title">Robot workspace</h1>
+          <span class="badge" id="mode"><i data-icon="cube"></i>Simulation</span>
+        </div>
+        <div class="line" id="controls">
+          <button id="reset" data-action="reset"><i data-icon="refresh"></i>Reset table</button>
+          <button id="stop" data-action="stop"><i data-icon="stop"></i>Stop</button>
+        </div>
+      </div>
+
+      <div class="layout" id="overview">
+        <section class="panel workspace">
+          <div id="scene"></div>
+          <div class="telemetry">
+            <span class="line"><span class="dot"></span><strong id="phase">Starting</strong></span>
+            <span class="line"
+              ><button hidden id="camera"><i data-icon="camera"></i>Preview</button
+              ><span id="model">SO-101</span></span
+            >
+          </div>
+          <div id="inventory"></div>
+        </section>
+
+        <section class="panel chat">
+          <div class="row">
+            <h2><i data-icon="chat"></i>Talk to Scout</h2>
+            <button class="bare" data-open="record" id="record">
+              <i data-icon="record"></i>Record routine
+            </button>
+          </div>
+          <div class="chatbody" id="chatbody">
+            <div class="bubble welcome">
+              <span class="bot" data-icon="scout"></span>
+              <div>
+                Hi, I’m Scout. I can arrange the tray, fetch a pen or learn how you like to work.
+              </div>
+            </div>
+            <div id="messages" role="log" aria-live="polite"></div>
+            <div class="examples" id="examples">
+              <p>Try teaching me</p>
+              <button data-say="I use the red pen for marking homework">
+                I use the red pen for marking homework <i data-icon="arrow"></i>
+              </button>
+              <button data-say="Call the blue pen ocean">
+                Call the blue pen ocean <i data-icon="arrow"></i>
+              </button>
+            </div>
+          </div>
+          <div id="recording" hidden></div>
+          <div class="composer">
+            <div class="presets">
+              <button data-say="Arrange the tray"><i data-icon="sort"></i>Arrange tray</button>
+              <button data-say="Get blue"><i class="color blue"></i>Get blue</button>
+              <button data-say="Return"><i data-icon="back"></i>Return</button>
+            </div>
+            <form id="compose">
+              <input
+                id="text"
+                aria-label="Message Scout"
+                placeholder="Ask or teach Scout…"
+                autocomplete="off"
+                maxlength="512"
+                required
+              />
+              <button class="primary" aria-label="Send message"><i data-icon="send"></i></button>
+            </form>
+            <div id="voice" hidden></div>
+          </div>
+        </section>
+      </div>
+      <section class="metrics" hidden id="metrics"></section>
+      <div class="layout" id="library">
+        <section class="panel" id="memoryPanel">
+          <div class="row">
+            <h2>
+              <i data-icon="layers"></i>Shared memory <span class="count" id="memoryCount">0</span>
+            </h2>
+            <button class="bare" data-open="teach"><i data-icon="plus"></i>Teach Scout</button>
+          </div>
+          <div id="suggestion"></div>
+          <div id="cards"></div>
+          <a class="more" id="moreCards" href="#memory" hidden>View all memories →</a>
+        </section>
+        <section class="panel" id="activityPanel">
+          <div class="row">
+            <h2><i data-icon="activity"></i><span id="historyTitle">Recent activity</span></h2>
+            <a class="bare" id="moreRuns" href="#activity">View all <i data-icon="arrow"></i></a>
+          </div>
+          <div id="runs"></div>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="dialog">
+      <div class="row">
+        <h2 id="dialogTitle"></h2>
+        <button class="close" aria-label="Close" type="button" data-close>
+          <i data-icon="close"></i>
+        </button>
+      </div>
+      <form id="modalForm">
+        <div id="fields"></div>
+        <p id="modalError" role="alert" hidden></p>
+        <button class="primary" id="confirm">Save</button>
+      </form>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+  </body>
+</html>

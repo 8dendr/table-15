@@ -2,6 +2,20 @@
 
 Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo.
 
+## Robot brain and dashboard
+
+On the `feature/robot-brain` branch, launch a separate simulated workspace with Python 3.11+.
+
+```sh
+python3 -m scout.brain --offline
+```
+
+Open [Scout](http://127.0.0.1:8765). Teach “I use red for marking homework”, then ask “I am marking homework”. Record and replay a routine, correct a pickup mid-task and review the results under **Activity**. **Stop** applies only to the simulator.
+
+For team memory, configure a private `.env.brain` on each trusted computer and start `python3 -m scout.brain`. A synced memory never triggers an action. Run `python3 -m scout.brain.plan "I am marking homework"` on the same computer to preview a plan without dispatching it.
+
+[Dashboard and demo](docs/brain.md) · [Supabase team setup](docs/sync.md) · [Teaching examples](docs/learning.md) · [Optional voice](docs/brain-voice.md)
+
 ## Run the 3-second rehearsal
 
 From the checkout on macOS or Linux, with Python 3.11+ and no keys or hardware:
