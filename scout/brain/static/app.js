@@ -22,6 +22,7 @@ const paths = {
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12m0-12L6 18",
   pen: '<path d="m3 21 1-5L17 3q1-1 2 0l2 2q1 1 0 2L8 20zM14 6l4 4M4 16l4 4" fill="currentColor" fill-opacity=".22"/>',
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',
   camera: '<path d="M2 8h5l2-3h6l2 3h5v12H2z"/><circle cx="12" cy="13.5" r="3.3"/>',
   preference: "M12 21C10 18 2 14 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6-8 10-10 13Z",
   alias: '<path d="M3 4h9l9 9-8 8-10-10z"/><circle cx="8" cy="9" r="1"/>',
@@ -90,6 +91,7 @@ function navigate() {
   $("activityPanel").hidden = page === "memory";
   $("moreRuns").hidden = page !== "overview";
   $("historyTitle").textContent = page === "overview" ? "Recent activity" : "Team history";
+  if (page !== "overview" && !$("cameraPanel").hidden) toggleCameras(false);
   if (state) render(state);
   window.scrollTo(0, 0);
 }
@@ -124,6 +126,7 @@ function render(data) {
   $("node").textContent = sync.node;
   window.drawTable($("scene"), scene);
   $("phase").textContent =
+    ($("cameraPanel").hidden ? "" : "Simulation · ") +
     scene.action +
     (data.current?.steps.length > 1
       ? " · Step " + (data.current.completed + 1) + " of " + data.current.steps.length
@@ -134,7 +137,27 @@ function render(data) {
   $("record").disabled = data.stopped || data.busy;
   $("record").hidden = !!recording;
   $("camera").hidden = !data.camera;
-  $("voice").hidden = !data.voice;
+  const mic = data.microphone;
+  $("micRow").hidden = !mic;
+  if (mic) {
+    const busy = mic.active || browserMic.active();
+    $("inputMode").hidden = data.browser_active === undefined || busy;
+    $("sendPhrase").hidden = !data.browser_active || !browserMic.active();
+    $("sendPhrase").disabled = data.voice !== "Listening";
+    $("inputMode").disabled = busy;
+    $("micLabel").textContent = busy ? "Stop mic" : "Start mic";
+    if (mic.active && !data.browser_active) $("level").value = Math.min(1, (data.mic_level || 0) * 5);
+    $("level").hidden = !mic.active;
+    $("micSwitch").setAttribute("aria-pressed", String(busy));
+    $("micInfo").textContent = mic.active
+      ? data.voice + " · " + mic.seconds + "s"
+      : busy
+        ? "Check microphone permission…"
+        : "30 seconds · Speech sent to OpenAI";
+    $("micSwitch").disabled = data.stopped;
+  }
+  $("voice").hidden =
+    !data.voice || mic?.active || data.voice === "Mic off." || data.voice === "Time is up. Mic off.";
   $("voice").textContent = data.voice ? "Mic · " + data.voice : "";
   html(
     "inventory",
@@ -323,7 +346,7 @@ async function update(action, text = "") {
 }
 async function poll() {
   await update();
-  setTimeout(poll, document.hidden ? 4000 : state?.busy ? 220 : 1000);
+  setTimeout(poll, document.hidden ? 4000 : state?.busy || state?.microphone?.active ? 220 : 1000);
 }
 const field = (title, placeholder) =>
   "<label>" +
@@ -340,14 +363,12 @@ function openForm(kind, item) {
     record: "Record a routine",
     forget: "Forget memory?",
     suggest: "Save as a routine",
-    camera: "Overhead preview",
   }[kind];
   $("confirm").textContent = {
     teach: "Save memory",
     record: "Start recording",
     forget: "Forget",
     suggest: "Save routine",
-    camera: "Refresh snapshot",
   }[kind];
   const box = $("fields");
   if (kind === "teach") {
@@ -384,45 +405,147 @@ function openForm(kind, item) {
       item.map(esc).join(" → ") +
       "</b>" +
       field("Routine name", "desk reset");
-  if (kind === "camera")
-    box.innerHTML =
-      '<p>Read-only RUA snapshot. Simulation controls cannot move this arm.</p><div id="preview"></div>';
   dialog.showModal();
-  if (kind === "camera") camera();
 }
-async function camera() {
-  $("confirm").disabled = true;
-  $("preview").textContent = "Loading overhead snapshot…";
-  try {
-    const res = await fetch("/api/camera", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Scout": "1" },
-      body: "{}",
-    });
-    if (!res.ok) throw Error((await res.json()).error);
-    const blob = await res.blob();
-    if (!dialog.open || sheet !== "camera") return;
-    if (preview) URL.revokeObjectURL(preview);
-    preview = URL.createObjectURL(blob);
-    $("preview").innerHTML =
-      '<img alt="Read-only overhead snapshot"><small>Received ' +
-      clock(Date.now() / 1000) +
-      " · Refresh to update</small>";
-    $("preview").firstChild.src = preview;
-  } catch (e) {
-    if ($("preview")) $("preview").textContent = e.message;
-  } finally {
-    $("confirm").disabled = false;
-  }
-}
-dialog.onclose = () => {
+
+let feedEpoch = 0,
+  nextFrame,
+  selectedCamera = "",
+  staleFrame;
+function clearFrame(message) {
+  clearTimeout(staleFrame);
   if (preview) URL.revokeObjectURL(preview);
   preview = null;
+  $("frame").hidden = true;
+  $("frame").removeAttribute("src");
+  $("waiting").hidden = false;
+  $("waiting").textContent = message;
+}
+function toggleCameras(show) {
+  $("scene").hidden = show;
+  $("cameraPanel").hidden = !show;
+  $("camera").innerHTML = icon(show ? "cube" : "camera") + (show ? "Show table" : "RUA cameras");
+  clearTimeout(nextFrame);
+  clearFrame("Looking for cameras…");
+  $("frameTime").textContent = "Checking assigned robot…";
+  const epoch = ++feedEpoch;
+  if (state) render(state);
+  if (show && !document.hidden) fetchFrame(epoch);
+}
+async function cameraRequest(path, payload) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Scout": "1" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(11000),
+  });
+  if (!res.ok) throw Error((await res.json()).error || "Camera unavailable");
+  return res;
+}
+async function fetchFrame(epoch) {
+  if (epoch !== feedEpoch || document.hidden) return;
+  let delay = 5500;
+  try {
+    const { names } = await (await cameraRequest("/api/cameras", {})).json();
+    if (epoch !== feedEpoch) return;
+    const source = $("source");
+    if (!selectedCamera) {
+      const overhead = names.filter((n) => /overhead/i.test(n));
+      if (overhead.length === 1) selectedCamera = overhead[0];
+    }
+    const chosen = selectedCamera;
+    const available = names.includes(chosen);
+    const options =
+      (available ? "" : '<option value="">Select source</option>') +
+      names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+    html("source", options);
+    source.value = available ? chosen : "";
+    source.hidden = !names.length;
+    if (!available) {
+      clearFrame(
+        chosen
+          ? chosen + " is offline."
+          : names.length
+            ? "Select the camera to preview."
+            : "Waiting for the overhead or RealSense camera to appear on RUA Cloud.",
+      );
+      $("frameTime").textContent = "Watching for non-wrist sources · Retrying automatically";
+      return;
+    }
+    const blob = await (await cameraRequest("/api/camera", { name: chosen })).blob();
+    if (epoch !== feedEpoch) return;
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      URL.revokeObjectURL(url);
+      throw Error("Unreadable camera image.");
+    }
+    if (epoch !== feedEpoch) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    clearFrame("");
+    preview = url;
+    $("frame").src = url;
+    $("frame").alt = chosen + " · Read-only RUA snapshot";
+    $("frame").hidden = false;
+    $("waiting").hidden = true;
+    $("frameTime").textContent =
+      "Snapshot received " + new Date().toLocaleTimeString() + " · Inventory below is simulated";
+    delay = 2400;
+    staleFrame = setTimeout(() => {
+      if (epoch === feedEpoch) {
+        clearFrame("Waiting for a fresh frame…");
+        $("frameTime").textContent = "Preview paused · No fresh image";
+      }
+    }, 5500);
+  } catch (e) {
+    if (epoch === feedEpoch) {
+      clearFrame(e.message);
+      $("frameTime").textContent = "No fresh image · Retrying automatically";
+    }
+  } finally {
+    if (epoch === feedEpoch && !document.hidden)
+      nextFrame = setTimeout(() => fetchFrame(epoch), delay);
+  }
+}
+$("source").onchange = () => {
+  selectedCamera = $("source").value;
+  toggleCameras(true);
+};
+document.addEventListener("visibilitychange", () => {
+  if (!$("cameraPanel").hidden) toggleCameras(true);
+});
+$("sendPhrase").onclick = () => {
+  $("sendPhrase").disabled = true;
+  browserMic.submit();
+};
+$("micSwitch").onclick = async () => {
+  if (!state?.microphone) return;
+  $("micSwitch").disabled = true;
+  try {
+    if (browserMic.active() || state.microphone.active) {
+      browserMic.stop();
+      await update("mic-stop");
+    } else if (!$("inputMode").hidden && $("inputMode").value === "browser") {
+      await browserMic.start(notify);
+      await update();
+    } else {
+      await update("mic-start");
+    }
+  } finally {
+    $("micSwitch").disabled = !!state.stopped;
+  }
+};
+dialog.onclose = () => {
   $("fields").replaceChildren();
 };
 $("modalForm").onsubmit = async (event) => {
   event.preventDefault();
-  if (sheet === "camera") return camera();
+
   const { type, name, color, steps } = Object.fromEntries(new FormData(event.target));
   let action = "teach",
     message = "";
@@ -468,6 +591,7 @@ document.addEventListener("click", async (e) => {
   const button = e.target.closest("button");
   if (!button || !state) return;
   const d = button.dataset;
+  if (d.action === "stop") browserMic.stop();
   if (d.action) await update(d.action);
   if (d.say) await update("say", d.say);
   if (d.use && (await update("use", d.use))) {
@@ -480,7 +604,7 @@ document.addEventListener("click", async (e) => {
       state.cards.find((c) => c.id === d.forget),
     );
   if (d.open) openForm(d.open, state.suggestion);
-  if (button.id === "camera") openForm("camera");
+  if (button.id === "camera") toggleCameras($("cameraPanel").hidden);
   if ("close" in d) dialog.close();
 });
 window.addEventListener("hashchange", navigate);

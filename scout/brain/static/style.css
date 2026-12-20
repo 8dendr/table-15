@@ -872,3 +872,113 @@ dialog form {
     font-size: 16px;
   }
 }
+
+#micRow,
+.camHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#micRow {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#micSwitch {
+  font-size: 13px;
+  color: #a44518;
+  background: #fff3eb;
+  border-color: #ffd2b8;
+  padding: 7px 10px;
+  flex: none;
+}
+#micSwitch[aria-pressed="true"] {
+  color: white;
+  background: #b9312b;
+  border-color: #b9312b;
+}
+#micSwitch svg {
+  width: 16px;
+  height: 16px;
+}
+#cameraPanel {
+  background: #101f2e;
+  aspect-ratio: 2;
+  display: flex;
+  flex-direction: column;
+  color: white;
+  flex: 1;
+  min-height: 225px;
+}
+.camHeader,
+#frameTime {
+  padding: 10px 18px;
+  font-size: 13px;
+}
+.camHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#source {
+  font-size: 13px;
+  background: #243a4c;
+  color: white;
+  border: 1px solid #587186;
+  border-radius: 6px;
+  padding: 6px;
+  max-width: 100%;
+}
+#frameTime {
+  font-size: 12px;
+  color: #c2d8e8;
+}
+#imageArea {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+}
+#imageArea img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#waiting {
+  font-size: 15px;
+  padding: 12px 22px;
+  text-align: center;
+  max-width: 420px;
+  color: #dae9f6;
+}
+@media (max-width: 520px) {
+  .telemetry {
+    flex-wrap: wrap;
+  }
+  #cameraPanel {
+    min-height: 310px;
+  }
+  #micRow {
+    font-size: 11px;
+  }
+}
+
+#micRow {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#inputMode {
+  font: inherit;
+  padding: 6px;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+#level {
+  width: 70px;
+}
+#micInfo {
+  font-size: 12px;
+  line-height: 1.25;
+}

@@ -67,7 +67,7 @@ class Camera:
                     raise ValueError(UNAVAILABLE)
                 self._last_stamp = stamp
                 self._cached = image
-                self._expires = time.monotonic() + CACHE_SECONDS
+                self._expires = time.monotonic() + min(CACHE_SECONDS, 1.5 - age)
                 return image
         except Exception:  # noqa: BLE001 - never expose SDK, credential or transport details
             raise ValueError(UNAVAILABLE) from None

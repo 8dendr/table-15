@@ -7,7 +7,14 @@ The dashboard runs **a simulated table**. Its optional microphone sends short ut
 1. Activate the project's Python environment and install the voice dependencies with `python -m pip install -r requirements-voice.txt` or `uv pip install -r requirements-voice.txt`.
 2. Set `OPENAI_API_KEY` in the **server process environment** using your private secret manager. The browser does not need the key. Check your project's model access and API budget.
 3. Tell people nearby about the microphone and get consent. Choose a close headset mic as the computer's default input and grant microphone permission to the terminal if prompted.
-4. Run `python -m scout.brain --voice`. Open the local URL printed by the server. Wait for **Listening** and try one sentence at a time.
+4. Run `python -m scout.brain --voice-button` and open the local URL printed by the server. Press **Start mic** and wait for **Listening**. Speak one sentence at a time. **Stop mic** ends a session early. The session expires after 30 seconds including connection time. If the OS requests access, grant it only for the process running Scout. On macOS check **System Settings → Privacy & Security → Microphone**. Restart the host if the change requires it.
+
+Choose the input before you press **Start mic**. Check that the level meter moves when you speak.
+
+- **Browser mic** requests permission for this page. While listening, the browser sends short PCM blocks to the loopback Python server. The browser stops recording when you hide the tab. A four-second gap in audio packets ends the server session. If your embedded browser lacks microphone support, open the local URL in Chrome or select **Server mic**.
+- **Server mic** reads the computer's default microphone through Python. Check the OS input selection when connecting or disconnecting headphones. Browser permissions do not affect this mode. Closing the browser tab leaves the timed Python session running until its deadline. Use **Stop mic** to end it immediately.
+
+Neither mode sends your API key to the browser. The simulator's **Stop** control ends timed listening too. Voice and Stop have no connection to a physical arm.
 
 | Say | Check |
 | --- | --- |
@@ -16,9 +23,11 @@ The dashboard runs **a simulated table**. Its optional microphone sends short ut
 | “Get the red one instead.” | The new request replaces the old goal. |
 | “Put it back.” | Scout returns the delivered pen. |
 
+The final transcript appears as a new message in **Talk to Scout**. The input field stays empty. In a noisy room, select **Browser mic**, wait for **Listening**, speak one short request and immediately click **Send phrase**. That sends the last six seconds of unsubmitted audio, or less if the session just started. The button bypasses waiting for silence. It never resends an already submitted phrase. **Stop mic** discards unfinished input.
+
 Check the displayed transcript and Scout's reply after each phrase. A correction can be typed too. When demonstrating a mid-pick correction, let the first request appear before starting the second. If Scout detects new speech or receives a dashboard command before a pending transcript arrives, the older result is dropped.
 
-The **Python process** owns the mic. Closing a browser tab leaves it running. Use Ctrl+C in the terminal to stop the server. Restart without `--voice` for typed input, or use `python -m scout.brain --offline` for local memory with all network features disabled. Voice cannot be combined with `--offline`.
+An alternative, `python -m scout.brain --voice`, starts continuous listening immediately. Closing a browser tab does not stop the Python microphone. In timed mode, wait for expiry or use **Stop mic** before closing the page. Use Ctrl+C in the terminal to stop the server. Restart without either voice flag for typed input, or use `python -m scout.brain --offline` for local memory with all network features disabled. Voice cannot be combined with `--offline`.
 
 ## What leaves the computer
 

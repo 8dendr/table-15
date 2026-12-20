@@ -61,9 +61,19 @@ This local lookup returns a memory ID, plan, workspace, last successful sync tim
 
 ## Optional inputs
 
-- [OpenAI Realtime dictation](brain-voice.md) uses `--voice`. It adds microphone transcription to the same grammar and can incur API charges. Typed input always works. This dashboard does not speak responses.
-- A **read-only overhead snapshot** is available when both camera flags are set. Use the [station setup](../README.md) for RUA credentials and camera names. Install `requirements-rua.txt` in a compatible Python environment. Export `RUA_API_URL`, `RUA_API_TOKEN` and `RUA_ROBOT` in the terminal. Run `python -m scout.brain --robot "$RUA_ROBOT" --camera CAMERA_NAME`, replacing `CAMERA_NAME` with the assigned camera name. Click **Preview** to request a JPEG. Refresh explicitly to obtain another snapshot. The server checks timestamps, caches a frame in memory for two seconds and never uploads it to Supabase. The image is separate from the simulated table. The diagram never represents the physical robot.
-- `--offline` excludes both options. Use a server environment without Supabase credentials if you want voice or preview with local-only memory.
+- [OpenAI Realtime dictation](brain-voice.md) uses `--voice-button` for timed, 30-second microphone sessions, or `--voice` for continuous listening. Transcription can incur API charges. Typed commands always work.
+- For **read-only cameras**, use the [RUA login and station selection steps](rua.md#1-verify-your-station-without-motion). Set `RUA_API_URL`, `RUA_API_TOKEN` and `RUA_ROBOT` in the server environment. For a combined demo with `OPENAI_API_KEY` set privately, run the following in a compatible Python environment.
+
+```sh
+python -m pip install -r requirements-rua.txt -r requirements-voice.txt
+python -m scout.brain --voice-button --robot "$RUA_ROBOT" --discover-cameras
+```
+
+Select **RUA cameras** to view the sources published to the assigned robot. Discovery excludes names containing “wrist”. The panel retries automatically while visible and lets you select one source at a time. Confirm the camera name and view. With known names you can replace `--discover-cameras` with `--camera overhead --camera realsense_rgb`, substituting the actual labels. A USB camera plugged into a teammate's computer must first be published to RUA Cloud to appear here.
+
+The panel refreshes JPEG snapshots approximately every 2.4 seconds. It does not combine camera streams or interpret RealSense depth. The server rejects missing or stale timestamps and limits its image cache to the remaining frame freshness window (at most 1.5 seconds for a synchronized camera). The browser clears an old image if refreshing stalls. **Show table** returns to the simulated diagram. Commands, inventory and Stop always apply to the simulator. No camera image is sent to Supabase or OpenAI.
+
+`--offline` excludes both options. Use a server environment without Supabase credentials if you want voice or preview with local-only memory.
 
 ## Verification
 

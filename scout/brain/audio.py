@@ -120,7 +120,7 @@ async def _transcribe(connection, pcm):
                 return None
 
 
-async def _stream(connection, sd, on_text, on_status, threshold, generation=int):
+async def _stream(connection, sd, on_text, on_status, threshold, generation=int, on_level=None):
     await _ready(connection)
     mic = Audio()
     speech = Speech(threshold)
@@ -137,6 +137,8 @@ async def _stream(connection, sd, on_text, on_status, threshold, generation=int)
             if mic.overrun:
                 raise RuntimeError("Audio overflow")
             dropping = speech.discarding
+            if on_level:
+                on_level(max(map(abs, memoryview(frame).cast("h"))) / 32768.0)
             pcm = speech.add(frame)
             if speech.loud == 1:
                 # A dashboard command during capture supersedes this phrase too.
@@ -168,7 +170,7 @@ async def _stream(connection, sd, on_text, on_status, threshold, generation=int)
             group.create_task(submit())
 
 
-async def listen(on_text, on_status, generation=int):
+async def listen(on_text, on_status, generation=int, on_level=None):
     """Deliver finals on the asyncio thread until cancelled.
 
     Supply a generation counter that advances on newer dashboard requests.
@@ -194,7 +196,7 @@ async def listen(on_text, on_status, generation=int):
                 extra_query={"intent": "transcription"}, max_retries=0
             ) as connection,
         ):
-            await _stream(connection, sd, on_text, on_status, threshold, generation)
+            await _stream(connection, sd, on_text, on_status, threshold, generation, on_level)
     except (ImportError, OSError):
         on_status("Voice offline. Check the voice dependencies, network and microphone.")
     except Exception:  # noqa: BLE001 - never surface vendor payloads or audio to the UI

@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import base64
 import json
 import os
 from http import HTTPStatus
@@ -13,6 +14,8 @@ from .sync import Sync
 STATIC = Path(__file__).parent / "static"
 FILES = {
     "/": ("index.html", "text/html"),
+    "/mic.js": ("mic.js", "text/javascript"),
+    "/pcm.js": ("pcm.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
     "/table.js": ("table.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
@@ -44,6 +47,8 @@ class Dashboard:
         self.lab = lab
         self.host = f"127.0.0.1:{port}"
         self.camera = camera
+        self.microphone = None
+        self.browser_mic = None
         self.refresh = asyncio.Event()
         self.generation = 0
 
@@ -75,16 +80,24 @@ class Dashboard:
         if method == "GET" and path in FILES:
             file, mime = FILES[path]
             return 200, mime + "; charset=utf-8", (STATIC / file).read_bytes()
-        if method == "POST" and path in ("/api/control", "/api/camera", "/api/plan"):
+        if method == "POST" and path in (
+            "/api/control",
+            "/api/camera",
+            "/api/cameras",
+            "/api/microphone",
+            "/api/plan",
+        ):
             if headers.get("content-type") != "application/json" or headers.get("x-scout") != "1":
                 return 403, "application/json", {"error": "Use the Scout dashboard."}
             length = int(headers.get("content-length", "0"))
-            if not 0 < length <= 4096:
+            if not 0 < length <= (34_000 if path == "/api/microphone" else 4096):
                 raise ValueError
             data = json.loads(await reader.readexactly(length))
             if not isinstance(data, dict):
                 raise ValueError
             try:
+                if path == "/api/microphone":
+                    return 200, "application/json", await self.browser_audio(data)
                 if path == "/api/plan":
                     result = self.lab.knowledge().interpret(data.get("text"))
                     if result.pop("change"):
@@ -101,23 +114,79 @@ class Dashboard:
                             "last_sync": status["last_sync"],
                         },
                     )
-                if path == "/api/camera":
+                if path in ("/api/camera", "/api/cameras"):
                     if not self.camera:
                         raise ValueError("No camera configured.")
-                    return 200, "image/jpeg", await self.camera.snapshot()
+                    if path == "/api/cameras":
+                        return 200, "application/json", {"names": await self.camera.discover()}
+                    return 200, "image/jpeg", await self.camera.snapshot(data.get("name", ""))
                 self.generation += 1
-                self.lab.request(data.get("action"), data.get("text", ""))
-                self.refresh.set()
+                action = data.get("action")
+                if self.microphone and action in ("mic-start", "mic-stop"):
+                    if action == "mic-start":
+                        if self.lab.bot.latched or (
+                            self.browser_mic and self.browser_mic.status()["active"]
+                        ):
+                            raise ValueError("Reset the simulator or stop the other mic first.")
+                        self.microphone.start()
+                    else:
+                        await self.stop_mics()
+                else:
+                    self.lab.request(action, data.get("text", ""))
+                    if self.microphone and self.lab.bot.latched:
+                        await self.stop_mics()
+                    self.refresh.set()
             except ValueError as exc:
                 return 400, "application/json", {"error": str(exc)}
         elif not (method == "GET" and path == "/api/state"):
             return 404, "application/json", {"error": "Unknown endpoint."}
-        return 200, "application/json", {**self.lab.snapshot(), "camera": bool(self.camera)}
+        state = {**self.lab.snapshot(), "camera": bool(self.camera)}
+        if self.microphone:
+            state["microphone"] = self.microphone.status()
+        if self.browser_mic:
+            browser = self.browser_mic.status()
+            if browser["active"]:
+                state["microphone"] = browser
+            state["browser_active"] = browser["active"]
+            state["mic_level"] = self.microphone.level if self.microphone.status()["active"] else 0
+        return 200, "application/json", state
+
+    async def stop_mics(self):
+        if self.browser_mic:
+            await self.browser_mic.stop()
+        if self.microphone:
+            await self.microphone.stop()
+
+    async def browser_audio(self, data):
+        if not self.browser_mic:
+            raise ValueError("Browser mic disabled.")
+        action = data.get("action")
+        if action == "start":
+            if self.lab.bot.latched or self.microphone.status()["active"]:
+                raise ValueError("Reset the simulator or stop the other mic first.")
+            self.generation += 1
+            return {"id": await self.browser_mic.start()}
+        token = data.get("id")
+        if not isinstance(token, str) or not token or not token.isascii():
+            raise ValueError("Invalid microphone session.")
+        if action == "feed" and isinstance(data.get("data"), str):
+            try:
+                pcm = base64.b64decode(data["data"], validate=True)
+            except ValueError:
+                raise ValueError("Invalid microphone audio.") from None
+            await self.browser_mic.feed(token, pcm)
+        elif action == "submit":
+            self.browser_mic.submit(token)
+        elif action == "stop":
+            await self.browser_mic.stop(token)
+        else:
+            raise ValueError("Invalid microphone action.")
+        return {"ok": True}
 
     async def client(self, reader, writer):
         try:
             try:
-                async with asyncio.timeout(7):
+                async with asyncio.timeout(10):
                     code, mime, data = await self.route(reader)
             except (
                 ValueError,
@@ -160,18 +229,26 @@ class Dashboard:
     def voice_command(self, text):
         try:
             self.lab.request("say", text)
+            if self.microphone and self.lab.bot.latched:
+                asyncio.create_task(self.stop_mics())
             self.refresh.set()
         except ValueError:
             self.lab.say("Please repeat one short command.")
 
 
 async def serve(args):
-    from .camera import Camera
+    from .feeds import CameraFeeds
 
-    camera = Camera(args.robot, args.camera) if args.camera else None
+    camera = CameraFeeds(args.robot, args.camera) if args.robot else None
     store = Sync(args.db, **settings(args.offline))
     lab = Lab(store)
     dashboard = Dashboard(lab, args.port, camera)
+    if args.voice_button:
+        from .browser_audio import BrowserMic
+        from .microphone import Microphone
+
+        dashboard.microphone = Microphone(dashboard)
+        dashboard.browser_mic = BrowserMic(dashboard)
     tasks = []
     try:
         async with await asyncio.start_server(
@@ -198,6 +275,8 @@ async def serve(args):
             )
             await server.serve_forever()
     finally:
+        if dashboard.microphone:
+            await dashboard.stop_mics()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -214,15 +293,29 @@ def main():
         action="store_true",
         help="Use only local memory. Disable cloud, camera and voice.",
     )
-    parser.add_argument(
+    voice = parser.add_mutually_exclusive_group()
+    voice.add_argument(
+        "--voice-button",
+        action="store_true",
+        help="Offer 30-second microphone sessions started from the local page.",
+    )
+    voice.add_argument(
         "--voice", action="store_true", help="Enable OpenAI microphone transcription."
     )
-    parser.add_argument("--camera", help="Optional read-only RUA preview camera name")
+    cameras = parser.add_mutually_exclusive_group()
+    cameras.add_argument(
+        "--camera", action="append", help="Read-only RUA camera name. Repeat for more sources."
+    )
+    cameras.add_argument(
+        "--discover-cameras",
+        action="store_true",
+        help="Discover non-wrist cameras on the assigned robot.",
+    )
     parser.add_argument("--robot", help="Assigned robot UUID for preview")
     args = parser.parse_args()
-    if bool(args.robot) != bool(args.camera):
-        parser.error("Pass --camera and --robot together.")
-    if args.offline and (args.voice or args.camera):
+    if bool(args.robot) != bool(args.camera or args.discover_cameras):
+        parser.error("Pass --robot together with --camera or --discover-cameras.")
+    if args.offline and (args.voice or args.voice_button or args.robot):
         parser.error("Offline mode cannot use voice or camera.")
     if not 1 <= args.port <= 65535:
         parser.error("Invalid port.")

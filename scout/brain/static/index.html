@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
     <script src="/table.js" defer></script>
+    <script src="/mic.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -45,10 +46,22 @@
       <div class="layout" id="overview">
         <section class="panel workspace">
           <div id="scene"></div>
+          <div id="cameraPanel" hidden>
+            <div class="camHeader">
+              <span>RUA Cloud · Read only</span
+              ><select id="source" aria-label="RUA camera" hidden></select>
+            </div>
+            <div id="imageArea">
+              <img id="frame" hidden alt="RUA camera snapshot" /><span id="waiting" role="status"
+                >Looking for cameras…</span
+              >
+            </div>
+            <div id="frameTime">Checking Table cameras</div>
+          </div>
           <div class="telemetry">
             <span class="line"><span class="dot"></span><strong id="phase">Starting</strong></span>
             <span class="line"
-              ><button hidden id="camera"><i data-icon="camera"></i>Preview</button
+              ><button hidden id="camera"><i data-icon="camera"></i>RUA cameras</button
               ><span id="model">SO-101</span></span
             >
           </div>
@@ -98,7 +111,19 @@
               />
               <button class="primary" aria-label="Send message"><i data-icon="send"></i></button>
             </form>
-            <div id="voice" hidden></div>
+            <div id="micRow" hidden>
+              <button id="micSwitch">
+                <i data-icon="mic"></i><span id="micLabel">Start mic</span>
+              </button>
+              <select id="inputMode" aria-label="Mic source">
+                <option value="browser">Browser mic</option>
+                <option value="python">Server mic</option>
+              </select>
+              <button id="sendPhrase" class="primary" hidden>Send phrase</button>
+              <meter hidden id="level" value="0" min="0" max="1" aria-label="Input level"></meter>
+              <span id="micInfo">30 seconds · Speech sent to OpenAI</span>
+            </div>
+            <div id="voice" role="status" hidden></div>
           </div>
         </section>
       </div>
