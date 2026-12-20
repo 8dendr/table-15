@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import fcntl
 from pathlib import Path
 import sys
 
@@ -18,7 +19,6 @@ async def demo(bot):
         await asyncio.wait_for(bot.idle.wait(), 10)
         if bot.latched or bot.message.startswith("Paused"):
             raise RuntimeError(bot.status())
-    await request("scan")
     await request("arrange")
     print("> get me the blue pen")
     bot.submit("get me the blue pen")
@@ -35,7 +35,10 @@ async def console(bot, voice):
     loop = asyncio.get_running_loop()
     inputs = asyncio.Queue()
     def read():
-        inputs.put_nowait(sys.stdin.readline())
+        line = sys.stdin.readline()
+        if not line:
+            loop.remove_reader(sys.stdin)
+        inputs.put_nowait(line)
     loop.add_reader(sys.stdin, read)
     listener = None
     if voice:
@@ -52,8 +55,13 @@ async def console(bot, voice):
             line = await inputs.get()
             if not line or line.strip() == "quit":
                 break
-            print(bot.submit(line.strip()))
+            if line.strip() == "confirm-lift" and bot.robot.real:
+                print(bot.robot.confirm_lift())
+            else:
+                print(bot.submit(line.strip()))
     finally:
+        if not bot.idle.is_set():
+            bot.stop()
         loop.remove_reader(sys.stdin)
         if listener:
             listener.cancel()
@@ -73,16 +81,28 @@ async def main():
     config = json.loads(args.station.read_text()) if args.station else DEMO
     folder = Path("data")
     folder.mkdir(exist_ok=True)
+    if not args.demo:
+        lock = (folder / ("station.lock" if args.station else "simulation.lock")).open("a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            cli.error("Another controller is running here. Use only one Scout process.")
     db = Memory(":memory:" if args.demo else folder / ("station.db" if args.station else "simulation.db"))
     if args.station:
-        from .station import Station
-        robot = Station(config)
+        from .setup import validate
+        robot = validate(config)
+        # Never silently transplant a learned layout or pending transfer to another station.
+        if db.get("station") not in (None, config):
+            cli.error("Station changed. Reconcile with operator and archive old data/station.db first.")
+        db.save("setup", config["setup"], station=config)
         await robot.start()
         print("HARDWARE · read only until manually armed")
     else:
         print("SIMULATION · no physical robot")
         robot = Table(db, .06 if args.demo else .65)
     bot = Scout(robot, db, config)
+    if bot.latched:
+        print("STOP latched. Inspect the station. Reconcile interrupted work before reset.")
     worker = asyncio.create_task(bot.run())
     try:
         print(bot.submit("scan"))
@@ -93,8 +113,11 @@ async def main():
             await console(bot, args.voice)
     finally:
         if not bot.idle.is_set():
-            bot.stop()
+            if not bot.latched:
+                bot.stop()
             await bot.idle.wait()
+        if bot.stopping:
+            await bot.stopping
         worker.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await worker

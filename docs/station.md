@@ -1,0 +1,30 @@
+# Station worksheet and recovery
+
+The setup is intended for separated capped pens on a rigid, uncluttered, flat light surface and a secured, shallow box. Use a lightweight, loose handle lid. Avoid clips, friction fits, springs, heavy loads and deep walls. The box is optional. Never attempt a jammed lid. Check the whole arm, wrist, held payload and gripper sweep with staff, including routes to the inspection spot. There is no person detector or general collision planner.
+
+## Fill the worksheet
+
+Use the [RUA](rua.md) and [camera](vision.md) guides first. The worksheet lives in local/station.json, outside git. Use measured millimetres in the RUA world frame and degrees. A synthetic camera template is provided only to illustrate field shapes. Never use its example dimensions on the real arm.
+
+* Give this setup a unique name in `setup`. Set the robot UUID, actual camera names, arm and world bounds in `rua`. Check motion and jaw calibration with the operator. Choose the lowest useful speed. Test arm reach and transitions in the viewer. Never bypass a refusal.
+* For each `layout` entry measure [centre X, centre Y, long-axis yaw] in the order **blue on operator left, red middle, black right**. Verify with a physical left marker even if the camera is rotated. No part of the planner sorts image pixels to decide operator left. Edit the targets or present the correctly arranged pens, inspect a scan, then type `teach` to replace this station's reference in SQLite. All labelled pens must be visible. Cap direction is ignored.
+* Measure separate `buffer` and `output` poses. Keep both initially clear. Use `motion.zones` rectangles [xmin, ymin, xmax, ymax] for tray, buffer, output and optionally supply. The full pen plus finger clearance must fit inside one rectangle, anywhere in that region. Keep zones disjoint. Place predefined off-tray items on the supply patch. No outreach beyond these areas.
+* Set `clearance_size_mm` to the full padded length and width needed for the pen and fingers. Verify the smallest separation, placement tolerances and grasp alignment. Confirm the floor of the box, supply, output and tray have the same pickup plane.
+* In `motion`, measure the downward tool pose `inspection` as [x,y,z,jaw yaw]. Its height doubles as clear travel height. Its XY must be outside the camera's active work rectangle with visible inspection patch. Test the empty patch and each held pen. Set `pick_z` to the measured grasp and release height. `jaw_offset_deg` converts the object's long-axis angle to the RUA jaw yaw. Measure the offset. Jaw orientation is reduced modulo 180. Verify the equivalent grasp orientation on this assembly.
+* Teach `open` and `pen_grip` as normalized measured openings between 0 and 1. Use a calibrated nonzero grip target with compliant fingers. A stopped-short result halts the demo, even on contact. Vertical movement uses short previewed pose increments. `vertical_step_mm` must be positive and at most 15. Joint interpolation between checkpoints can curve. No Cartesian straight-line guarantee is implied.
+* Keep `calibrated` false until the operator has confirmed all targets and routes. Run the offline check after setting it true. It checks configuration, not physical feasibility.
+
+## Lift-off lid
+
+For a tray-only run remove both `box` and `vision.box`. Missing colours will then pause. With a lid, include these settings.
+
+1. Set `box.id` to the fixture's unique name. Set `box.base` and `box.park` to the overhead marker centres for stationary base and parked lid respectively. Set `box.inside_mm` to a disjoint rectangle for the accessible contents. Keep lid parking, all travel paths, output and buffer clear. Use `vision.box.park_mm` to cover the full parked lid and clearance. Match height-dependent marker offsets to observed coordinates.
+2. Set one approved `vertical-lift` primitive. Its `handle` is the visible seated marker location. Its `grasp` and `release` are independently measured tool [x,y,z] locations at the handle and park. Set `yaw_deg`, `grip` and `lift_z` to measured values. Verify both overhead points and the path at that height. The parked handle uses the same orientation.
+3. Use a calibrated side view via `vision.box.lift`. If unavailable, remove that key and explicitly set `box.operator_lift_check` true. Now a local operator must type `confirm-lift` within 20 seconds when prompted, **only** after confirming a secure grip, clear vertical separation, stationary base and unobstructed route. Otherwise stop. Never reach into the live work area.
+4. Scout selects a unique taught primitive matching the observed handle. It lifts vertically in increments, checks separation, parks and releases the lid, then inspects the base, parked marker and newly exposed contents. Only that verified strategy is saved for the same setup and box. Every reuse repeats the checks. This is constrained skill discovery over preapproved geometry. There is no searching by contact or automatic generation of new motion. For another trial the operator must safely reset the fixture between runs. Scout does not replace the lid.
+
+## Faults and restarting
+
+* Use the station emergency stop procedure immediately for danger, unexpected resistance, unknown grip or lost visibility. RUA effort/tracking trips and incomplete commands halt the routine. There is no independent force sensor here. Do not assume the software will detect every contact.
+* A clean restart scans again and waits for a command. With a pending motion, held item or uncertain result, leave the latch engaged. Confirm no job can continue in the viewer. Have staff safely restore the full reference tray and empty gripper at inspection. Only then use `reconcile`, `reset` and, if cleared, `arm`. A failed stop or lost session requires operator inspection and a restart. Reset never clears a hardware fault.
+* Keep the correct station database with its configuration. If changing the fixture or robot, resolve all outstanding deliveries, exit, archive data/station.db privately and start a fresh station. No camera frames, environment variables or voice audio are needed in the repo.

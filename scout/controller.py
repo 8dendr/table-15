@@ -13,17 +13,19 @@ class Scout:
         self.layout = memory.get("layout", config["layout"])
         validate_layout(self.layout, config)
         self.colors = list(self.layout)
-        self.version = 0
+        self.version = memory.get("owner", 0) + 1
         self.goal = None
         self.ready = asyncio.Event()
         self.idle = asyncio.Event()
         self.idle.set()
         self.stopping = None
         self.latched = memory.get("latched", False) or bool(memory.get("pending"))
+        if robot.real and memory.get("held"):
+            self.latched = True
         self.armed = not robot.real and not self.latched
         self.message = "Idle. Request a scan."
         self.key = config["setup"] + "/" + config.get("box", {}).get("id", "none")
-        self.active = False
+
 
     def report(self, message):
         self.message = message
@@ -45,17 +47,17 @@ class Scout:
         if len(colors) == 1 and set(words).issubset(set(self.colors) | {
                 "please","can","you","get","me","the","pen","one","instead","bring","a","fetch","actually"}):
             task = "get", colors.pop()
-        elif words in (["arrange"], ["return"], ["scan"], ["arm"], ["reset"], ["teach"]):
+        elif words in (["arrange"], ["return"], ["scan"], ["arm"], ["reset"], ["teach"], ["reconcile"]):
             task = words[0], None
         else:
             return "Use arrange, get COLOR, return, scan, status or stop."
         action = task[0]
-        if self.latched and action not in ("reset", "scan"):
+        if self.latched and action not in ("reset", "scan", "reconcile"):
             return "STOP latched. Inspect and reset manually."
-        if action in ("arm", "reset", "teach", "scan"):
+        if action in ("arm", "reset", "teach", "scan", "reconcile"):
             if not self.idle.is_set():
                 return "Busy. Wait for a checkpoint or use stop."
-        elif not self.armed or (self.goal and self.goal[0] in ("arm","reset","teach","scan")):
+        elif not self.armed or (self.goal and self.goal[0] in ("arm","reset","teach","scan","reconcile")):
             return "Not available for motion. Check status."
         self.version += 1
         self.goal = task
@@ -67,6 +69,7 @@ class Scout:
     def stop(self):
         self.version += 1
         self.latched, self.armed, self.goal = True, False, None
+        self.idle.clear()
         if not self.stopping or self.stopping.done():
             self.stopping = asyncio.create_task(self._stop())
         self.db.save("stop", "latched", latched=True)
@@ -90,7 +93,7 @@ class Scout:
                     await self.execute(*self.goal, version)
             except Exception as exc:
                 note = str(exc) if isinstance(exc, Pause) else type(exc).__name__ + " (inspect station)"
-                if self.db.get("pending") or not isinstance(exc, Pause):
+                if self.db.get("pending") or not isinstance(exc, Pause) or (self.robot.real and self.armed):
                     self.stop()
                 self.db.save("pause", note)
                 self.report("Paused: " + note)
@@ -103,7 +106,7 @@ class Scout:
 
     async def observe(self):
         scene = await self.robot.scan(self.db.get("held"))
-        if not 0 <= time.time() - scene["captured"] <= self.cfg.get("max_age_s", 5):
+        if not 0 <= time.time() - scene["captured"] <= min(self.cfg.get("max_age_s", 5), 5):
             raise Pause("Stale observation.")
         for p in scene["pens"].values():
             if len(p) != 3 or not all(map(math.isfinite, p)):
@@ -113,7 +116,21 @@ class Scout:
 
     async def execute(self, action, color, version):
         valid = lambda: self.version == version
-        if action in ("reset", "arm", "teach", "scan"):
+        if action in ("reset", "arm", "teach", "scan", "reconcile"):
+            if action == "reconcile":
+                if not self.latched:
+                    raise Pause("Stop and have the operator restore the reference tray first.")
+                if self.robot.real:
+                    await self.robot.check_empty()
+                scene = await self.robot.scan(None)
+                if (not valid() or scene["held"] or scene["unknown"]
+                        or set(scene["pens"]) != set(self.layout)
+                        or any(not near(scene["pens"][c], p, self.cfg) for c,p in self.layout.items())):
+                    raise Pause("Reconcile requires the verified full reference tray and empty jaws.")
+                self.db.save("operator reconciled", scene["captured"], scene=scene, pending=None,
+                             held=None, out=None, target=None, origin=None, return_slot=None)
+                self.report("Reference restored. Reset manually.")
+                return
             scene = await self.observe()
             if not valid():
                 return
@@ -124,14 +141,20 @@ class Scout:
                     raise Pause("Stop unconfirmed. Get operator assistance.")
                 if scene["held"] or self.db.get("held") or self.db.get("pending"):
                     raise Pause("Reconcile interrupted transfer manually before reset.")
+                if not self.robot.real:
+                    await self.robot.arm()
+                if not valid():
+                    return
                 self.latched = False
                 self.armed = not self.robot.real
                 self.db.save("reset", "operator", latched=False)
                 self.report("Reset. Check station before arming.")
             elif action == "arm":
-                if self.db.get("pending") or scene["held"] != self.db.get("held"):
+                if self.db.get("pending") or scene["held"] or self.db.get("held"):
                     raise Pause("Reconcile gripper first.")
                 await self.robot.arm()
+                if not valid():
+                    await self.robot.stop()
                 if valid():
                     self.armed = True
                     self.report("Supervised control armed. No task running.")
@@ -196,6 +219,9 @@ class Scout:
         source = scene["pens"][color]
         if not clear(source, scene, self.cfg, color) or not clear(target, scene, self.cfg, color):
             raise Pause(f"Blocked pickup or destination for {color}.")
+        if self.robot.real:
+            self.robot.pen_zone(source)
+            self.robot.pen_zone(target)
         self.report(f"Picking {color} from {source}")
         self.db.save("pick", color, pending=["pick", color], origin=origin or source, target=target)
         taken = await self.robot.pick(color, source, valid)
@@ -242,6 +268,8 @@ class Scout:
         if len(options) != 1 or (skill and skill != [self.key, options[0]]):
             self.db.save("invalidated", self.key, skill=None)
             raise Pause("Check approved handle geometry.")
+        if not scene.get("park_clear") or scene["unknown"]:
+            raise Pause("Clear the lid park and unknown obstacles before opening.")
         primitive = options[0]
         mode = "reuse" if skill else "discover"
         self.report(f"Box {mode}: vertical lift, verify and park")
@@ -251,8 +279,10 @@ class Scout:
             self.db.save("aborted", "lid", pending=None)
             return
         after = await self.observe()
-        visible = set(after["pens"]) - set(scene["pens"])
+        x1,y1,x2,y2 = box["inside_mm"]
+        visible = [c for c,p in after["pens"].items() if c not in scene["pens"]
+                   and x1 <= p[0] <= x2 and y1 <= p[1] <= y2]
         if (after["held"] or after["box"] != "open" or not matches(after["base"], scene["base"])
-                or not matches(after["handle"], box["park"]) or not visible):
+                or not matches(after["handle"], box["park"]) or not visible or after["unknown"]):
             raise Pause("Lid park, fixed base or newly visible contents unverified.")
         self.db.save("skill verified", self.key, pending=None, skill=[self.key, primitive])

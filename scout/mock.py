@@ -9,7 +9,7 @@ DEMO = {
     "layout": {"blue": [0, 0, 0], "red": [0, 60, 0], "black": [0, 120, 0]},
     "buffer": [0, 180, 0], "output": [0, 240, 0],
     "tolerance_mm": 5, "tolerance_deg": 6, "clearance_size_mm": [120, 35],
-    "box": {"id": "lift-box", "base": [200, 240], "tolerance_mm": 4, "park": [390, 220],
+    "box": {"id": "lift-box", "base": [200, 240], "tolerance_mm": 4, "park": [390, 220], "inside_mm": [120, 140, 270, 220],
             "primitives": [{"name": "vertical-lift", "handle": [180, 160]}]},
 }
 
@@ -22,7 +22,7 @@ class Table:
         self.state = memory.get("mock", {
             "pens": {"blue": [0, 60, 0], "red": [0, 0, 0]},
             "held": None, "hidden": {"black": [200, 180, 0]},
-            "box": "closed", "unknown": [], "base": [200, 240], "handle": [180, 160]})
+            "box": "closed", "park_clear": True, "unknown": [], "base": [200, 240], "handle": [180, 160]})
         self.stopped = False
         self.moves = []
 
@@ -66,9 +66,12 @@ class Table:
         return True
 
     async def open_box(self, primitive, valid):
-        await self.stage("open " + primitive["name"])
+        await self.stage("grasp handle")
         if not valid():
             return False
+        await self.stage("lift lid vertically")
+        await self.stage("verify separation")
+        await self.stage("park lid")
         self.state["box"] = "open"
         self.state["handle"] = [390, 220]
         self.state["pens"].update(self.state.pop("hidden", {}))
