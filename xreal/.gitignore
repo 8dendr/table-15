@@ -1,0 +1,17 @@
+/env/
+/model/
+/.model-*/
+/transcripts/
+*.onnx
+*.tar.bz2
+*.aiff
+*.aif
+*.caf
+*.m4a
+*.flac
+*.mp3
+*.ogg
+*.srt
+*.vtt
+*.txt
+!requirements.txt

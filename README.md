@@ -4,6 +4,8 @@ Scout restores a pen tray, remembers what it delivered, and changes course when 
 
 [Open the SO-101 digital twin](twin/README.md) to replay the pen pickup and gripper check, explore joint limits or watch live read-only RUA telemetry.
 
+[Run XREAL Air 2 Pro live captions](xreal/README.md) for on-device English and Chinese transcription on the Mac and glasses.
+
 ## Run the 3-second rehearsal
 
 From the checkout on macOS or Linux, with Python 3.11+ and no keys or hardware:
