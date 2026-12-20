@@ -2,6 +2,8 @@
 
 **Independence, within reach.**
 
+**[Watch the Scout hackathon demo on YouTube](https://www.youtube.com/watch?v=Srd86HID0Bs)**
+
 Our goal is to help blind and visually impaired people find their belongings and manage their workspace independently. With Scout, we want people to be able to ask where an item is, hear what has moved, and choose whether to have the robot bring it within reach or put it back where they prefer.
 
 ## What the prototype does today
