@@ -1,0 +1,100 @@
+{
+  "source": "D435",
+  "status": "provisional_single_pose",
+  "method": "sequential captures, visually seeded PnP and robust surface ICP",
+  "limitations": "Assumes a stationary arm and fixed camera. Same-view error on a subset of depth pixels. No independent registration or physical range validation.",
+  "depth_frames": 22,
+  "ir_frames": 22,
+  "intrinsics": {
+    "width": 640,
+    "height": 480,
+    "fx": 383.725341796875,
+    "fy": 383.725341796875,
+    "ppx": 320.734375,
+    "ppy": 239.85040283203125
+  },
+  "measured_joints_rad": [
+    0.49791171763860465,
+    -0.1530531717500233,
+    0.008771634780874824,
+    1.4185708856973671,
+    -1.397133959635665
+  ],
+  "gripper_opening": 0.11714285714285712,
+  "camera_from_base_mm": [
+    [
+      -0.98524548,
+      0.01700843,
+      -0.17029988,
+      199.4623582
+    ],
+    [
+      0.17045979,
+      0.18660739,
+      -0.96753353,
+      59.00900458
+    ],
+    [
+      0.01532299,
+      -0.98228733,
+      -0.18675334,
+      531.24128948
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "base_from_camera_mm": [
+    [
+      -0.98524548,
+      0.17045979,
+      0.01532299,
+      178.32051939
+    ],
+    [
+      0.01700843,
+      0.18660739,
+      -0.98228733,
+      507.42752953
+    ],
+    [
+      -0.17029988,
+      -0.96753353,
+      -0.18675334,
+      190.27269179
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "fit_nearest_surface": {
+    "count": 14501,
+    "median_mm": 1.765,
+    "rms_mm": 4.132,
+    "p90_mm": 5.761,
+    "max_mm": 64.95
+  },
+  "holdout_nearest_surface": {
+    "count": 1620,
+    "median_mm": 3.418,
+    "rms_mm": 5.695,
+    "p90_mm": 10.025,
+    "max_mm": 18.49
+  },
+  "projection": {
+    "silhouette_iou": 0.8481,
+    "visible_depth_difference": {
+      "count": 13930,
+      "median_mm": 4.087,
+      "rms_mm": 10.124,
+      "p90_mm": 15.376,
+      "max_mm": 82.23
+    }
+  }
+}

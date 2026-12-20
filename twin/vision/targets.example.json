@@ -1,0 +1,13 @@
+{
+  "points": [
+    {"id": "A", "split": "fit",     "base_mm": [ 80, -150,  0]},
+    {"id": "B", "split": "fit",     "base_mm": [350, -150,  0]},
+    {"id": "C", "split": "fit",     "base_mm": [350,  150,  0]},
+    {"id": "D", "split": "fit",     "base_mm": [ 80,  150,  0]},
+    {"id": "E", "split": "fit",     "base_mm": [135,  100, 90]},
+    {"id": "F", "split": "fit",     "base_mm": [285, -100, 60]},
+    {"id": "G", "split": "holdout", "base_mm": [165, -100, 40]},
+    {"id": "H", "split": "holdout", "base_mm": [300,   95, 70]},
+    {"id": "I", "split": "holdout", "base_mm": [210,  -10,  0]}
+  ]
+}

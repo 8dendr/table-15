@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout · SO-101 digital twin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 26H26M10 25L5 12L18 5L27 14L22 19" stroke="#ff853a" stroke-width="4"/><circle cx="6" cy="12" r="4" fill="#15191B" stroke="#ff853a" stroke-width="3"/><path d="M18 16L24 22" stroke="#ff853a" stroke-width="3"/></svg>Scout<span> / </span><b>Table 15</b></div>
+  <nav aria-label="Feed"><button id="live">Live</button><button id="replay">Replay</button><button id="study">Joint sweep</button></nav>
+  <div class="safe"><span aria-hidden="true">◉</span> Read only</div>
+</header>
+<main>
+  <section class="left">
+    <div id="view">
+      <div class="heading"><div class="tag">DIGITAL TWIN &nbsp;/&nbsp; 01</div><h1>SO-101</h1><div id="status">Loading mesh…</div>
+      <select id="recording" aria-label="Select recording" hidden><option value="samples">Pen pickup &amp; placement</option><option value="check">Gripper check</option></select></div>
+      <div class="tools">
+        <button id="home" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 12h6m-3-3v6"/></svg></button>
+        <button id="grid" aria-pressed="true" title="Table grid" aria-label="Table grid"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg></button>
+        <button id="axes" aria-pressed="true" title="Tool axes" aria-label="Tool axes"><svg viewBox="0 0 24 24"><path d="M5 4v15h15M5 19 18 6M2 7l3-3 3 3m9 9 3 3-3 3M13 6h5v5"/></svg></button>
+      </div>
+      <div id="hand" hidden><div class="pair"><b>Mac webcam</b><span>2D</span></div>
+      <canvas id="skeleton" width="384" height="216" aria-label="2D hand landmarks"></canvas>
+      <div id="tracking">Starting…</div></div>
+      <div id="wait">Building the kinematic chain…</div>
+      <div class="info"><strong>Tool center</strong><span id="tcp"></span><span class="unit">mm</span></div>
+      <span class="hint">Drag to orbit &nbsp; · &nbsp; Scroll to zoom</span>
+    </div>
+    <div class="transport">
+      <div id="monitor"><div><span class="tag">RUA CLOUD</span><h2 id="feed">Waiting for feedback</h2></div><div id="error"></div></div>
+      <div id="player" hidden>
+        <button id="play" aria-label="Play" title="Play or pause">▶</button>
+        <div id="rail"><div class="pair"><strong id="caption"></strong><span id="pos"></span></div><input type="range" id="scrub" min="0" max="10000" value="0" aria-label="Playback position"></div>
+        <button id="speed">1×</button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="pair"><h2>Joints</h2><span id="rangeTag" class="tag">CONFIGURED °</span></div>
+    <div id="joints"></div>
+    <div class="legend"><div><i></i>23 recorded poses</div><span id="opening"></span></div>
+    <div class="details">
+      <div class="pair"><b>RealSense D435</b><button hidden id="camera">View fit ↗</button></div>
+      <p id="cameraNote">Camera alignment requires an independent survey.</p>
+      <div id="note">No motion commands. The range shown comes from the Table 15 robot profile.</div>
+    </div>
+  </aside>
+</main>
+<dialog id="modal"><div class="pair"><h2>RealSense D435</h2><button id="close">Close ✕</button></div><img id="photo" alt="Captured RealSense infrared view and projected arm contour"><p>Static inspection frame. The alignment estimate applies only to the original camera position. No live collision detection.</p></dialog>
+<script type="module" src="/app.js"></script>
+</body></html>

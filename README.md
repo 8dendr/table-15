@@ -2,6 +2,8 @@
 
 Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo.
 
+[Open the SO-101 digital twin](twin/README.md) to replay the pen pickup and gripper check, explore joint limits or watch live read-only RUA telemetry.
+
 ## Run the 3-second rehearsal
 
 From the checkout on macOS or Linux, with Python 3.11+ and no keys or hardware:

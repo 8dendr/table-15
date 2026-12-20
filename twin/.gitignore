@@ -1,0 +1,8 @@
+/model/
+/vendor/
+/observations*.json
+/registration*.json
+/targets.json
+/still.json
+/offset.json
+/pose-*.json
