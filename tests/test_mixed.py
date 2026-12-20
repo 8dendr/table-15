@@ -1,4 +1,5 @@
 """System tests for the mixed-object path with no camera, robot or API."""
+
 import asyncio
 import copy
 import unittest
@@ -17,7 +18,7 @@ class Mixed(unittest.IsolatedAsyncioTestCase):
         self.start()
 
     def start(self):
-        self.table = MixedTable(self.db, .005)
+        self.table = MixedTable(self.db, 0.005)
         self.bot = Scout(self.table, self.db, self.cfg, self.events.append)
         self.worker = asyncio.create_task(self.bot.run())
 
@@ -37,47 +38,51 @@ class Mixed(unittest.IsolatedAsyncioTestCase):
         self.bot.submit("get the one beside the blue pen")
         async with asyncio.timeout(1):
             while not self.table.state["held"]:
-                await asyncio.sleep(.001)
+                await asyncio.sleep(0.001)
         await self.send("get the sponge")
-        self.assertLess(self.table.moves.index("withdraw @eraser"),
-                        self.table.moves.index("approach @sponge"))
-        self.assertEqual(self.table.state["pens"]["@eraser"], [160,0,0])
+        self.assertLess(
+            self.table.moves.index("withdraw @eraser"), self.table.moves.index("approach @sponge")
+        )
+        self.assertEqual(self.table.state["pens"]["@eraser"], [160, 0, 0])
         self.assertEqual(self.db.get("out"), "@sponge")
         await self.shutdown()
         self.start()
         self.assertFalse(self.table.moves)
         await self.send("return")
-        self.assertEqual(self.table.state["pens"]["@sponge"], [160,80,0])
+        self.assertEqual(self.table.state["pens"]["@sponge"], [160, 80, 0])
 
     async def test_rejected_item(self):
-        self.table.state["pens"]["@mug"] = [300,100,0]
+        self.table.state["pens"]["@mug"] = [300, 100, 0]
         await self.send("get the mug")
         self.assertIn("No unique approved grasp", self.bot.message)
         self.assertFalse(self.table.moves)
 
     async def test_duplicate(self):
         original = self.table.scan
+
         async def duplicate(held):
             scene = await original(held)
             same = copy.deepcopy(scene["candidates"][0])
-            same.update(id="C3", pose=[200,200,0])
+            same.update(id="C3", pose=[200, 200, 0])
             scene["candidates"].append(same)
             return scene
+
         self.table.scan = duplicate
         await self.send("find the eraser")
         self.assertIn("No unique approved grasp", self.bot.message)
         self.assertFalse(self.table.moves)
 
     async def test_unsupported_geometry(self):
-        self.cfg["profiles"]["eraser"]["width_mm"] = [2,8]
+        self.cfg["profiles"]["eraser"]["width_mm"] = [2, 8]
         await self.send("get eraser")
         self.assertIn("No unique approved grasp", self.bot.message)
         self.assertFalse(self.table.moves)
 
     async def test_raced_vision(self):
         async def shifted(query, scene):
-            self.table.state["pens"]["@eraser"] = [167,0,0]
-            return {"id":"C1", "label":"eraser"}
+            self.table.state["pens"]["@eraser"] = [167, 0, 0]
+            return {"id": "C1", "label": "eraser"}
+
         self.table.identify = shifted
         await self.send("get eraser")
         self.assertIn("Scene changed", self.bot.message)
@@ -85,9 +90,11 @@ class Mixed(unittest.IsolatedAsyncioTestCase):
 
     async def test_correction_before_identification(self):
         started = asyncio.Event()
+
         async def blocked(query, scene):
             started.set()
             await asyncio.sleep(40)
+
         self.table.identify = blocked
         self.bot.submit("get eraser")
         await asyncio.wait_for(started.wait(), 1)
@@ -97,7 +104,7 @@ class Mixed(unittest.IsolatedAsyncioTestCase):
 
     async def test_blocked_return(self):
         await self.send("get eraser")
-        self.table.state["unknown"] = [[160,0,10]]
+        self.table.state["unknown"] = [[160, 0, 10]]
         await self.send("get blue")
         self.assertIn("Blocked", self.bot.message)
         self.assertNotIn("approach blue", self.table.moves)
@@ -105,7 +112,7 @@ class Mixed(unittest.IsolatedAsyncioTestCase):
     async def test_identity_changed(self):
         await self.send("get eraser")
         old = self.table.item
-        self.table.item = lambda k,p: old("@mug" if k=="@eraser" else k, p)
+        self.table.item = lambda k, p: old("@mug" if k == "@eraser" else k, p)
         await self.send("get red")
         self.assertIn("Cannot verify", self.bot.message)
         self.assertNotIn("approach red", self.table.moves)

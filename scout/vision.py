@@ -13,13 +13,14 @@ import cv2 as cv
 import numpy as np
 
 from . import candidates
+from .errors import StationError
 
 SCALE = 2  # rectified pixels per millimetre
 
 
 def require(condition, message):
     if not condition:
-        raise RuntimeError(message)
+        raise StationError(message)
 
 
 def mask(hsv, bands):

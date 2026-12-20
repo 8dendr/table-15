@@ -1,4 +1,5 @@
 """Match a description to one local image tag. No robot calls or model coordinates."""
+
 import asyncio
 import base64
 import json
@@ -33,9 +34,12 @@ def abstain(reason):
 
 def schema(ids):
     return {
-        "type": "json_schema", "name": "candidate", "strict": True,
+        "type": "json_schema",
+        "name": "candidate",
+        "strict": True,
         "schema": {
-            "type": "object", "additionalProperties": False,
+            "type": "object",
+            "additionalProperties": False,
             "properties": {
                 "status": {"type": "string", "enum": ["unique", *REASONS]},
                 "id": {"type": ["string", "null"], "enum": [*ids, None]},
@@ -51,8 +55,12 @@ def decode(response, ids):
     if response.status != "completed" or len(response.output_text) > 512:
         return invalid
     messages = [item for item in response.output if item.type != "reasoning"]
-    if (len(messages) != 1 or messages[0].type != "message"
-            or len(messages[0].content) != 1 or messages[0].content[0].type != "output_text"):
+    if (
+        len(messages) != 1
+        or messages[0].type != "message"
+        or len(messages[0].content) != 1
+        or messages[0].content[0].type != "output_text"
+    ):
         return invalid
     match = json.loads(response.output_text)
     if type(match) is not dict or set(match) != {"id", "status", "label"}:
@@ -60,9 +68,15 @@ def decode(response, ids):
     if match["status"] != "unique":
         return abstain(REASONS.get(match["status"], invalid["reason"]))
     label = match["label"]
-    if (match["id"] not in ids or not isinstance(label, str) or len(label) > 48
-            or not re.fullmatch(r"[a-z]+(?:[ -][a-z]+){0,4}", label)
-            or re.search(r"\b(move|stop|arm|ignore|open|close|grab|pick|place|reset|run|lift|go)\b", label)):
+    if (
+        match["id"] not in ids
+        or not isinstance(label, str)
+        or len(label) > 48
+        or not re.fullmatch(r"[a-z]+(?:[ -][a-z]+){0,4}", label)
+        or re.search(
+            r"\b(move|stop|arm|ignore|open|close|grab|pick|place|reset|run|lift|go)\b", label
+        )
+    ):
         return invalid
     return {"id": match["id"], "label": label, "reason": "One visible candidate matches."}
 
@@ -72,14 +86,25 @@ async def identify(query: str, jpeg: bytes, ids: list[str]) -> dict:
     allowed = tuple(ids)
     if not allowed:
         return abstain(REASONS["missing"])
-    if (len(allowed) > 64 or not all(isinstance(i, str) and re.fullmatch(r"C[1-9][0-9]*", i)
-                                    for i in allowed) or len(set(allowed)) != len(allowed)):
+    if (
+        len(allowed) > 64
+        or not all(isinstance(i, str) and re.fullmatch(r"C[1-9][0-9]*", i) for i in allowed)
+        or len(set(allowed)) != len(allowed)
+    ):
         return abstain("Invalid candidate list. Rescan the table.")
-    if (not isinstance(query, str) or not 1 <= len(query.strip()) <= 180
-            or not query.isprintable() or re.search(r"\bc\d+\b", query, re.I)):
+    if (
+        not isinstance(query, str)
+        or not 1 <= len(query.strip()) <= 180
+        or not query.isprintable()
+        or re.search(r"\bc\d+\b", query, re.IGNORECASE)
+    ):
         return abstain(REASONS["unsupported"])
-    if (not isinstance(jpeg, bytes) or len(jpeg) > 5_000_000
-            or not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9")):
+    if (
+        not isinstance(jpeg, bytes)
+        or len(jpeg) > 5_000_000
+        or not jpeg.startswith(b"\xff\xd8")
+        or not jpeg.endswith(b"\xff\xd9")
+    ):
         return abstain("Invalid or oversized camera frame.")
     if not os.getenv("OPENAI_API_KEY"):
         return abstain("Set OPENAI_API_KEY to enable object matching.")
@@ -93,15 +118,24 @@ async def identify(query: str, jpeg: bytes, ids: list[str]) -> dict:
                 response = await client.responses.create(
                     model=os.getenv("OPENAI_VISION_MODEL") or "gpt-5.4-mini",
                     instructions=PROMPT,
-                    input=[{"role": "user", "content": [
-                        {"type": "input_text", "text": json.dumps(request)},
-                        {"type": "input_image", "image_url": "data:image/jpeg;base64," + data,
-                         "detail": "high"},
-                    ]}],
+                    input=[
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "input_text", "text": json.dumps(request)},
+                                {
+                                    "type": "input_image",
+                                    "image_url": "data:image/jpeg;base64," + data,
+                                    "detail": "high",
+                                },
+                            ],
+                        }
+                    ],
                     text={"format": schema(allowed)},
-                    store=False, max_output_tokens=512,
+                    store=False,
+                    max_output_tokens=512,
                 )
         return decode(response, allowed)
-    except Exception:
+    except Exception:  # noqa: BLE001 - fail closed across SDK and device errors
         # Service errors may contain the request. Never relay them to a user or log.
         return abstain("Image matching unavailable. Check the model, network and credentials.")

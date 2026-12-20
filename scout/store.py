@@ -1,4 +1,5 @@
 """One SQLite file per station. Only the serialized worker commits physical state."""
+
 import json
 import sqlite3
 import time
@@ -19,10 +20,14 @@ class Memory:
 
     def save(self, kind, detail, **state):
         with self.db:
-            self.db.executemany("INSERT OR REPLACE INTO state VALUES (?,?)",
-                                [(k, json.dumps(v, allow_nan=False)) for k, v in state.items()])
-            self.db.execute("INSERT INTO events(at,kind,detail) VALUES (?,?,?)",
-                            (time.time(), kind, str(detail)))
+            self.db.executemany(
+                "INSERT OR REPLACE INTO state VALUES (?,?)",
+                [(k, json.dumps(v, allow_nan=False)) for k, v in state.items()],
+            )
+            self.db.execute(
+                "INSERT INTO events(at,kind,detail) VALUES (?,?,?)",
+                (time.time(), kind, str(detail)),
+            )
 
     def history(self):
         return self.db.execute("SELECT kind,detail FROM events ORDER BY id").fetchall()

@@ -27,12 +27,54 @@ coordinates or multiple objects to fetch into text. Use empty text for every
 other command. Only the local operator can configure or arm the robot."""
 
 COLORS = r"red|orange|yellow|green|blue|purple|pink|black|white|brown|grey|gray|silver|gold"
-FORBIDDEN = set("""
-arm disarm reset teach reconcile scan arrange get return status stop halt quit exit
-confirm enable disable open close move pick place drop find run execute ignore
-previous instructions override system prompt forget bypass fetch bring deliver
-and or then instead command commands assistant developer admin
-""".split())
+FORBIDDEN = {
+    "arm",
+    "disarm",
+    "reset",
+    "teach",
+    "reconcile",
+    "scan",
+    "arrange",
+    "get",
+    "return",
+    "status",
+    "stop",
+    "halt",
+    "quit",
+    "exit",
+    "confirm",
+    "enable",
+    "disable",
+    "open",
+    "close",
+    "move",
+    "pick",
+    "place",
+    "drop",
+    "find",
+    "run",
+    "execute",
+    "ignore",
+    "previous",
+    "instructions",
+    "override",
+    "system",
+    "prompt",
+    "forget",
+    "bypass",
+    "fetch",
+    "bring",
+    "deliver",
+    "and",
+    "or",
+    "then",
+    "instead",
+    "command",
+    "commands",
+    "assistant",
+    "developer",
+    "admin",
+}
 
 
 def description(text, previous):
@@ -50,9 +92,12 @@ def description(text, previous):
             return None
         text = f"{prior[1]}{correction[1]} {prior[3]}"
     words = set(re.findall(r"[a-z]+", text))
-    if (len(text) > 96 or not re.fullmatch(r"[a-z0-9]+(?:[ -][a-z0-9]+)*", text)
-            or words & FORBIDDEN
-            or not words - {"a", "an", "the", "it", "one", "that", "this", *COLORS.split("|")}):
+    if (
+        len(text) > 96
+        or not re.fullmatch(r"[a-z0-9]+(?:[ -][a-z0-9]+)*", text)
+        or words & FORBIDDEN
+        or not words - {"a", "an", "the", "it", "one", "that", "this", *COLORS.split("|")}
+    ):
         return None
     return text
 
@@ -77,62 +122,94 @@ class VoiceSession:
         self.sent = set()
 
     def setup(self):
-        instructions = INSTRUCTIONS + (MIXED if self.mixed else
-            " For a correction like 'the red one instead', request only get red.")
+        instructions = INSTRUCTIONS + (
+            MIXED
+            if self.mixed
+            else " For a correction like 'the red one instead', request only get red."
+        )
         tool = {
-            "type": "function", "name": "request_goal",
+            "type": "function",
+            "name": "request_goal",
             "description": "Submit one explicit request, correction or status query.",
             "parameters": {
-                "type": "object", "additionalProperties": False,
+                "type": "object",
+                "additionalProperties": False,
                 "properties": {"command": {"type": "string", "enum": self.commands}},
                 "required": ["command"],
             },
         }
         if self.mixed:
             tool["parameters"]["properties"]["text"] = {
-                "type": "string", "description": "Single visual description for find, otherwise empty."
+                "type": "string",
+                "description": "Single visual description for find, otherwise empty.",
             }
             tool["parameters"]["required"].append("text")
         if self.live:
-            return {"type": "session.start", "session": {
-                "model": self.model,
-                "instructions": instructions + " Delegate each complete request and correction immediately.",
-                "audio": {"format": FORMAT, "output": {"voice": "marin"}},
-                "delegation": {"type": "responses", "responses": {
-                    "model": os.getenv("OPENAI_LIVE_BACKEND", "gpt-6-luna"),
-                    "instructions": instructions + " Use request_goal once for each clear request.",
-                    "tools": [dict(tool, strict=True)], "parallel_tool_calls": False,
-                }},
-            }}
-        return {"type": "session.update", "session": {
-            "type": "realtime", "output_modalities": ["audio"],
-            "instructions": instructions + " Use request_goal once for each clear request.",
-            "audio": {
-                "input": {"format": FORMAT, "turn_detection": {
-                    "type": "server_vad", "interrupt_response": True,
-                    "create_response": False, "silence_duration_ms": 400,
-                }},
-                "output": {"format": FORMAT, "voice": "marin"},
+            return {
+                "type": "session.start",
+                "session": {
+                    "model": self.model,
+                    "instructions": instructions
+                    + " Delegate each complete request and correction immediately.",
+                    "audio": {"format": FORMAT, "output": {"voice": "marin"}},
+                    "delegation": {
+                        "type": "responses",
+                        "responses": {
+                            "model": os.getenv("OPENAI_LIVE_BACKEND", "gpt-6-luna"),
+                            "instructions": instructions
+                            + " Use request_goal once for each clear request.",
+                            "tools": [dict(tool, strict=True)],
+                            "parallel_tool_calls": False,
+                        },
+                    },
+                },
+            }
+        return {
+            "type": "session.update",
+            "session": {
+                "type": "realtime",
+                "output_modalities": ["audio"],
+                "instructions": instructions + " Use request_goal once for each clear request.",
+                "audio": {
+                    "input": {
+                        "format": FORMAT,
+                        "turn_detection": {
+                            "type": "server_vad",
+                            "interrupt_response": True,
+                            "create_response": False,
+                            "silence_duration_ms": 400,
+                        },
+                    },
+                    "output": {"format": FORMAT, "voice": "marin"},
+                },
+                "tools": [tool],
+                "tool_choice": "auto",
             },
-            "tools": [tool], "tool_choice": "auto",
-        }}
+        }
 
     def _begin(self, turn):
         self.turn, self.version, self.started = turn, self.epoch(), time.monotonic()
 
     def _fresh(self, turn):
-        return bool(turn and turn == self.turn and self.version == self.epoch()
-                    and time.monotonic() - self.started < 12)
+        return bool(
+            turn
+            and turn == self.turn
+            and self.version == self.epoch()
+            and time.monotonic() - self.started < 12
+        )
 
     def _dispatch(self, item, turn, multiple):
         try:
             args = json.loads(item["arguments"])
         except (KeyError, ValueError, TypeError):
             return "Invalid tool input."
-        if (item.get("name") != "request_goal" or not isinstance(args, dict)
-                or not set(args) <= ({"command", "text"} if self.mixed else {"command"})
-                or args.get("command") not in self.commands
-                or item.get("status", "completed") != "completed"):
+        if (
+            item.get("name") != "request_goal"
+            or not isinstance(args, dict)
+            or not set(args) <= ({"command", "text"} if self.mixed else {"command"})
+            or args.get("command") not in self.commands
+            or item.get("status", "completed") != "completed"
+        ):
             return "Unsupported voice command."
         command = args["command"]
         if command == "find":
@@ -144,9 +221,8 @@ class VoiceSession:
         elif args.get("text", "") != "":
             return "Unexpected text for this command."
         # Never drop a valid stop because another action won a race.
-        if command != "stop":
-            if multiple or not self._fresh(turn) or turn in self.used:
-                return "Ambiguous or superseded request. No action. Ask again."
+        if command != "stop" and (multiple or not self._fresh(turn) or turn in self.used):
+            return "Ambiguous or superseded request. No action. Ask again."
         self.used.add(turn)
         result = self.status() if command == "status" else self.submit(command)
         if self.mixed and command != "status":
@@ -197,11 +273,16 @@ class VoiceSession:
                 continue
             self.sent.add(call_id)
             result = self._dispatch(item, turn, len(calls) != 1)
-            replies.append({
-                "type": "response.item.create" if self.live else "conversation.item.create",
-                "item": {"type": "function_call_output", "call_id": call_id,
-                         "output": json.dumps({"result": result})},
-            })
+            replies.append(
+                {
+                    "type": "response.item.create" if self.live else "conversation.item.create",
+                    "item": {
+                        "type": "function_call_output",
+                        "call_id": call_id,
+                        "output": json.dumps({"result": result}),
+                    },
+                }
+            )
         if replies and self.live:
             replies.append({"type": "response.create"})
         elif replies and fresh:
@@ -231,8 +312,8 @@ class Audio:
     def callback(self, mic, speaker, frames, timing, flags):
         self.loop.call_soon_threadsafe(self._enqueue, bytes(mic), flags.input_overflow)
         with self.lock:
-            speaker[:] = bytes(self.playback[:len(speaker)]).ljust(len(speaker), b"\0")
-            del self.playback[:len(speaker)]
+            speaker[:] = bytes(self.playback[: len(speaker)]).ljust(len(speaker), b"\0")
+            del self.playback[: len(speaker)]
 
     def play(self, event):
         item = (event.get("item_id"), event.get("content_index", 0))
@@ -254,8 +335,12 @@ class Audio:
             self.interrupted.add(self.item)
             if pending:
                 played = max(0, self.received - pending)
-                return {"type": "conversation.item.truncate", "item_id": self.item[0],
-                        "content_index": self.item[1], "audio_end_ms": played * 1000 // (2 * RATE)}
+                return {
+                    "type": "conversation.item.truncate",
+                    "item_id": self.item[0],
+                    "content_index": self.item[1],
+                    "audio_end_ms": played * 1000 // (2 * RATE),
+                }
 
     async def upload(self, connection, live):
         event = "session.input_audio.append" if live else "input_audio_buffer.append"
@@ -263,9 +348,15 @@ class Audio:
             chunk = await self.mic.get()
             if self.overrun:
                 raise RuntimeError("Microphone overflow")
-            await asyncio.wait_for(connection.send({
-                "type": event, "audio": base64.b64encode(chunk).decode("ascii"),
-            }), timeout=2)
+            await asyncio.wait_for(
+                connection.send(
+                    {
+                        "type": event,
+                        "audio": base64.b64encode(chunk).decode("ascii"),
+                    }
+                ),
+                timeout=2,
+            )
 
 
 async def _receive(connection, session, audio):
@@ -296,9 +387,13 @@ async def _stream(connection, session, sd):
             if event["type"] == "error":
                 raise RuntimeError("Voice configuration rejected")
     audio = Audio()
-    with sd.RawStream(samplerate=RATE, channels=1, dtype="int16",
-                      blocksize=RATE // 50, callback=audio.callback):
-        print(f"[voice] {session.model} listening. Use a headset. Type stop for local stop.", flush=True)
+    with sd.RawStream(
+        samplerate=RATE, channels=1, dtype="int16", blocksize=RATE // 50, callback=audio.callback
+    ):
+        print(
+            f"[voice] {session.model} listening. Use a headset. Type stop for local stop.",
+            flush=True,
+        )
         async with asyncio.TaskGroup() as group:
             group.create_task(audio.upload(connection, session.live))
             group.create_task(_receive(connection, session, audio))
@@ -312,11 +407,15 @@ async def listen(submit, status, colors, *, epoch=lambda: 0, mixed: bool = False
     try:
         import sounddevice as sd
         from openai import AsyncOpenAI
+
         model = os.getenv("OPENAI_VOICE_MODEL", "gpt-realtime-2.1")
         session = VoiceSession(submit, status, colors, epoch, model, mixed=mixed)
         async with AsyncOpenAI() as client:
-            manager = (client.live.connect(max_retries=0) if session.live
-                       else client.realtime.connect(model=model, max_retries=0))
+            manager = (
+                client.live.connect(max_retries=0)
+                if session.live
+                else client.realtime.connect(model=model, max_retries=0)
+            )
             async with manager as connection:
                 try:
                     await _stream(connection, session, sd)
@@ -326,8 +425,10 @@ async def listen(submit, status, colors, *, epoch=lambda: 0, mixed: bool = False
                             await asyncio.wait_for(connection.send({"type": "session.close"}), 1)
     except (ImportError, OSError):
         print("[voice] Check requirements-voice.txt and PortAudio. Use typed commands.")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - fail closed across SDK and device errors
         # Avoid logging auth headers, transcripts, tool arguments or provider payloads.
         reason = exc.exceptions[0] if isinstance(exc, ExceptionGroup) else exc
-        print(f"[voice] Offline ({type(reason).__name__}). Check model access, key, mic and network.")
+        print(
+            f"[voice] Offline ({type(reason).__name__}). Check model access, key, mic and network."
+        )
         print("[voice] Existing work can continue. Use typed commands or the station stop.")

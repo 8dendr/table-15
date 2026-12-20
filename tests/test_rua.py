@@ -1,4 +1,5 @@
 """No requests leave this process. The optional SDK validates real request types."""
+
 import asyncio
 import importlib.util
 import os
@@ -33,23 +34,48 @@ class LocalGuards(unittest.IsolatedAsyncioTestCase):
             await adapter.snapshot("overhead")
 
 
-@unittest.skipUnless(sys.version_info >= (3, 14) and importlib.util.find_spec("hebbian_rua"),
-                     "install requirements-rua.txt on Python 3.14+")
+@unittest.skipUnless(
+    sys.version_info >= (3, 14) and importlib.util.find_spec("hebbian_rua"),
+    "install requirements-rua.txt on Python 3.14+",
+)
 class TestCloud(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         import hebbian_rua
         from hebbian_rua.client.contract.server_api import UnixNanos
 
         uid = "00000000-0000-0000-0000-000000000000"
-        self.adapter = Rua(dict(robot_id=uid, arm_name="arm", required_cameras=["top"],
-                                bounds_mm=[[100, 200], [-50, 50], [80, 120]]))
-        self.robot = Obj(id=uid, readiness="ready", can_control=True, reservation="available",
-                         arms=[Obj(feedback_fresh=True)], cameras=[Obj(name="top", available=True)])
-        self.state = Obj(mode="holding", measured_joints=[0.2] * 5, interlocks=[], fault=None,
-                         active_trip=None, active_command=None, recovery_issue=None, revision=17,
-                         controller="ik", gripper_opening=0.45,
-                         tool=Obj(position=[0.15, 0, 0.1],
-                                  orientation=Obj(jaw_yaw_radians=0, radians_from_down=0)))
+        self.adapter = Rua(
+            {
+                "robot_id": uid,
+                "arm_name": "arm",
+                "required_cameras": ["top"],
+                "bounds_mm": [[100, 200], [-50, 50], [80, 120]],
+            }
+        )
+        self.robot = Obj(
+            id=uid,
+            readiness="ready",
+            can_control=True,
+            reservation="available",
+            arms=[Obj(feedback_fresh=True)],
+            cameras=[Obj(name="top", available=True)],
+        )
+        self.state = Obj(
+            mode="holding",
+            measured_joints=[0.2] * 5,
+            interlocks=[],
+            fault=None,
+            active_trip=None,
+            active_command=None,
+            recovery_issue=None,
+            revision=17,
+            controller="ik",
+            gripper_opening=0.45,
+            tool=Obj(
+                position=[0.15, 0, 0.1], orientation=Obj(jaw_yaw_radians=0, radians_from_down=0)
+            ),
+        )
+
         async def state():
             self.state.sampled_unix_nano = UnixNanos(str(time.time_ns()))
             return self.state
@@ -66,23 +92,34 @@ class TestCloud(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(expected_revision, 17)
             [step] = steps
             self.assertLess(step.max_joint_speed, 0.18)
-            completion = Obj(outcome="completed", gripper=Obj(kind="reached"),
-                             finished_unix_nano=str(time.time_ns()))
+            completion = Obj(
+                outcome="completed",
+                gripper=Obj(kind="reached"),
+                finished_unix_nano=str(time.time_ns()),
+            )
             command = Obj(kind=step.kind, pose_limited=None, path_limited=None)
             record = Obj(command=command, phase=Obj(kind="finished", completion=completion))
             result = Obj(phase=Obj(state="completed"), steps=[[Obj(arm="arm", record=record)]])
             return Obj(id="mock", wait=AsyncMock(return_value=result))
 
-        self.device = Obj(state=state, preview_poses=preview, start_job=AsyncMock(side_effect=submit),
-                          stop=AsyncMock(return_value=Obj(completed=True)))
+        self.device = Obj(
+            state=state,
+            preview_poses=preview,
+            start_job=AsyncMock(side_effect=submit),
+            stop=AsyncMock(return_value=Obj(completed=True)),
+        )
         with patch.object(hebbian_rua, "RuaClient", autospec=True) as client:
             self.client = client.return_value
             self.client.resolve_arm_name.return_value = "arm"
             self.client.arm.return_value = self.device
             self.client.list_robots.return_value = [self.robot]
             self.client.get_server_capabilities.return_value = Obj(recording_required=False)
-            with patch.dict(os.environ, RUA_ROBOT=uid, RUA_API_URL="https://example.invalid",
-                            RUA_API_TOKEN="mock"):
+            with patch.dict(
+                os.environ,
+                RUA_ROBOT=uid,
+                RUA_API_URL="https://example.invalid",
+                RUA_API_TOKEN="mock",
+            ):
                 await self.adapter.start()
         self.client.arm.assert_called_once_with("arm", required_cameras=("top",))
         self.client.connect_to_robot.assert_not_called()
@@ -180,3 +217,8 @@ class TestCloud(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.adapter.grip(0.45, lambda: False))
         self.device.start_job.assert_not_awaited()
         self.assertTrue(self.adapter.armed)
+
+    async def test_preflight_never_moves(self):
+        await self.adapter.arm()
+        await self.adapter.move(150, 0, 100, 0, preview_only=True)
+        self.device.start_job.assert_not_awaited()

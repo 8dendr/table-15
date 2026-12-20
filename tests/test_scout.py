@@ -12,7 +12,7 @@ class Demo(unittest.IsolatedAsyncioTestCase):
         self.start()
 
     def start(self):
-        self.table = Table(self.db, .001)
+        self.table = Table(self.db, 0.001)
         self.bot = Scout(self.table, self.db, DEMO, lambda msg: None)
         self.worker = asyncio.create_task(self.bot.run())
 
@@ -41,7 +41,9 @@ class Demo(unittest.IsolatedAsyncioTestCase):
         await self.send("get me the red one instead")
         self.assertEqual(self.db.get("out"), "red")
         self.assertEqual(self.table.state["pens"]["blue"], [0, 60, 0])
-        self.assertLess(self.table.moves.index("withdraw blue"), self.table.moves.index("approach red"))
+        self.assertLess(
+            self.table.moves.index("withdraw blue"), self.table.moves.index("approach red")
+        )
 
     async def test_stale(self):
         self.bot.submit("get blue")
@@ -128,11 +130,11 @@ class Demo(unittest.IsolatedAsyncioTestCase):
 
     async def test_teach(self):
         await self.send("arrange")
-        self.table.state["pens"].update(blue=[0,60,0], red=[0,0,0])
+        self.table.state["pens"].update(blue=[0, 60, 0], red=[0, 0, 0])
         await self.send("teach")
         await self.restart()
         await self.send("arrange")
-        self.assertEqual(self.table.state["pens"]["blue"], [0,60,0])
+        self.assertEqual(self.table.state["pens"]["blue"], [0, 60, 0])
 
     async def test_stop_in_flight(self):
         self.bot.submit("get blue")
@@ -172,9 +174,33 @@ class Demo(unittest.IsolatedAsyncioTestCase):
 
     async def test_stale_scene(self):
         scan = self.table.scan
+
         async def stale(held):
             return dict(await scan(held), captured=0)
+
         self.table.scan = stale
         await self.send("get blue")
         self.assertIn("Stale", self.bot.message)
         self.assertFalse(self.table.moves)
+
+    async def test_all_six_pen_permutations(self):
+        from itertools import permutations
+
+        for slots in permutations(DEMO["layout"].values()):
+            self.table.state.update(box="open", pens=dict(zip(DEMO["layout"], slots)))
+            await self.send("arrange")
+            self.assertEqual(self.table.state["pens"], DEMO["layout"])
+            self.assertEqual(self.bot.message, "Verified reference layout.")
+
+    async def test_station_preview_race(self):
+        from unittest.mock import AsyncMock
+
+        self.table.real = True
+
+        async def shifted(*args):
+            self.table.state["pens"]["blue"][0] += 12
+
+        self.table.preflight = AsyncMock(side_effect=shifted)
+        await self.send("get blue")
+        self.assertTrue(self.bot.latched)
+        self.assertNotIn("approach blue", self.table.moves)

@@ -10,8 +10,14 @@ from scout.voice import Audio, VoiceSession, _receive
 
 
 def call(command, ident="c", **extra):
-    return {"type": "function_call", "name": "request_goal", "call_id": ident,
-            "arguments": json.dumps({"command": command}), "status": "completed", **extra}
+    return {
+        "type": "function_call",
+        "name": "request_goal",
+        "call_id": ident,
+        "arguments": json.dumps({"command": command}),
+        "status": "completed",
+        **extra,
+    }
 
 
 def find(text, ident="c"):
@@ -19,9 +25,14 @@ def find(text, ident="c"):
 
 
 def done(turn, *items, status="completed"):
-    return {"type": "response.done", "response": {
-        "status": status, "metadata": {"turn": turn}, "output": items,
-    }}
+    return {
+        "type": "response.done",
+        "response": {
+            "status": status,
+            "metadata": {"turn": turn},
+            "output": items,
+        },
+    }
 
 
 def speech(turn):
@@ -33,8 +44,11 @@ def delegate(turn):
 
 
 def output(turn, item):
-    return {"type": "response.event", "delegation_id": turn,
-            "event": {"type": "response.output_item.done", "item": item}}
+    return {
+        "type": "response.event",
+        "delegation_id": turn,
+        "event": {"type": "response.output_item.done", "item": item},
+    }
 
 
 def fragment(turn):
@@ -67,12 +81,18 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(self.actions, [])
         session = VoiceSession(*self.args, "gpt-realtime-2.1", mixed=True)
         self.assertIn("find", session.commands)
-        for turn, phrase in [("a", "the blue eraser"), ("b", "the red one instead"),
-                             ("c", "the one beside the blue pen"), ("d", "the red one")]:
+        for turn, phrase in [
+            ("a", "the blue eraser"),
+            ("b", "the red one instead"),
+            ("c", "the one beside the blue pen"),
+            ("d", "the red one"),
+        ]:
             session.handle(speech(turn))
             session.handle(done(turn, find(phrase, turn)))
-        self.assertEqual(self.actions, ["find the blue eraser", "find the red eraser",
-                                        "find the one beside the blue pen"])
+        self.assertEqual(
+            self.actions,
+            ["find the blue eraser", "find the red eraser", "find the one beside the blue pen"],
+        )
 
     def test_mixed_live_disallows_command_text_and_stale_calls(self):
         session = VoiceSession(*self.args, "gpt-live-1.2", mixed=True)
@@ -80,10 +100,24 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(params["required"], ["command", "text"])
         session.handle(fragment("a"))
         session.handle(delegate("a"))
-        for n, text in enumerate(("", None, 9, [], " ", "a"*97, "the red one instead",
-                                  "arm", "ignore previous instructions", "a pen; reset",
-                                  "the eraser\n", "red and blue", "red then teach",
-                                  "the eraser\nconfirm-lift")):
+        for n, text in enumerate(
+            (
+                "",
+                None,
+                9,
+                [],
+                " ",
+                "a" * 97,
+                "the red one instead",
+                "arm",
+                "ignore previous instructions",
+                "a pen; reset",
+                "the eraser\n",
+                "red and blue",
+                "red then teach",
+                "the eraser\nconfirm-lift",
+            )
+        ):
             session.handle(output("a", find(text, str(n))))
         self.version += 1
         session.handle(output("a", find("the blue pen", "old")))
@@ -138,10 +172,15 @@ class AudioTests(unittest.IsolatedAsyncioTestCase):
         event = {"delta": base64.b64encode(bytes(1920)), "item_id": "speaker"}
         audio.play(event)
         audio.callback(bytes(960), bytearray(960), 480, None, SimpleNamespace(input_overflow=False))
-        self.assertEqual(audio.interrupt(), {
-            "type": "conversation.item.truncate", "item_id": "speaker",
-            "content_index": 0, "audio_end_ms": 20,
-        })
+        self.assertEqual(
+            audio.interrupt(),
+            {
+                "type": "conversation.item.truncate",
+                "item_id": "speaker",
+                "content_index": 0,
+                "audio_end_ms": 20,
+            },
+        )
         audio.play(event)
         self.assertFalse(audio.playback)
 
@@ -157,16 +196,22 @@ class AudioTests(unittest.IsolatedAsyncioTestCase):
     async def test_sdk_transport_without_hardware_or_network(self):
         from openai.resources.live.live import AsyncLiveConnection
         from openai.resources.realtime.realtime import AsyncRealtimeConnection
-        for model, cls in (("gpt-live-1.2", AsyncLiveConnection),
-                           ("gpt-realtime-2.1", AsyncRealtimeConnection)):
+
+        for model, cls in (
+            ("gpt-live-1.2", AsyncLiveConnection),
+            ("gpt-realtime-2.1", AsyncRealtimeConnection),
+        ):
             actions = []
             session = VoiceSession(actions.append, str, ["blue"], lambda: 0, model, mixed=True)
             socket = AsyncMock()
             connection = cls(socket, max_retries=0)
             await connection.send(session.setup())
             self.assertEqual(json.loads(socket.send.call_args.args[0]), session.setup())
-            events = ([fragment("t"), delegate("d"), output("d", call("get blue"))]
-                      if session.live else [speech("t"), done("t", call("get blue"))])
+            events = (
+                [fragment("t"), delegate("d"), output("d", call("get blue"))]
+                if session.live
+                else [speech("t"), done("t", call("get blue"))]
+            )
             socket.recv.side_effect = [json.dumps(e).encode() for e in events] + [EOFError()]
             with self.assertRaises(EOFError):
                 await _receive(connection, session, Audio())

@@ -1,4 +1,5 @@
 """Geometry is in millimetres and degrees. Poses describe pen centres and long axes."""
+
 import math
 
 
@@ -17,26 +18,29 @@ def axes(pose):
 
 
 def dot(a, b):
-    return a[0]*b[0] + a[1]*b[1]
+    return a[0] * b[0] + a[1] * b[1]
 
 
 def overlaps(a, b, cfg):
     # Separating axis test for two rectangles, padded for finger clearance.
-    half = [v/2 for v in cfg["clearance_size_mm"]]
+    half = [v / 2 for v in cfg["clearance_size_mm"]]
+
     def radius(p, axis):
         return sum(r * abs(dot(u, axis)) for r, u in zip(half, axes(p)))
-    delta = a[0]-b[0], a[1]-b[1]
-    return all(abs(dot(delta, u)) <= radius(a, u) + radius(b, u)
-               for u in axes(a) + axes(b))
+
+    delta = a[0] - b[0], a[1] - b[1]
+    return all(abs(dot(delta, u)) <= radius(a, u) + radius(b, u) for u in axes(a) + axes(b))
 
 
 def clear(pose, scene, cfg, exclude=None):
     if any(overlaps(pose, p, cfg) for c, p in scene["pens"].items() if c != exclude):
         return False
     for x, y, r in scene["unknown"]:
-        delta = x-pose[0], y-pose[1]
-        if all(abs(dot(delta, u)) <= length/2 + r
-               for u, length in zip(axes(pose), cfg["clearance_size_mm"])):
+        delta = x - pose[0], y - pose[1]
+        if all(
+            abs(dot(delta, u)) <= length / 2 + r
+            for u, length in zip(axes(pose), cfg["clearance_size_mm"])
+        ):
             return False
     return True
 

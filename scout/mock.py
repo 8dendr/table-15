@@ -1,16 +1,27 @@
 """Deterministic tabletop. No hardware, cloud, microphone or camera access."""
+
 import asyncio
 import copy
 import time
+
 from .planner import Pause
 
 DEMO = {
     "setup": "training-1",
     "layout": {"blue": [0, 0, 0], "red": [0, 60, 0], "black": [0, 120, 0]},
-    "buffer": [0, 180, 0], "output": [0, 240, 0],
-    "tolerance_mm": 5, "tolerance_deg": 6, "clearance_size_mm": [120, 35],
-    "box": {"id": "lift-box", "base": [200, 240], "tolerance_mm": 4, "park": [390, 220], "inside_mm": [120, 140, 270, 220],
-            "primitives": [{"name": "vertical-lift", "handle": [180, 160]}]},
+    "buffer": [0, 180, 0],
+    "output": [0, 240, 0],
+    "tolerance_mm": 5,
+    "tolerance_deg": 6,
+    "clearance_size_mm": [120, 35],
+    "box": {
+        "id": "lift-box",
+        "base": [200, 240],
+        "tolerance_mm": 4,
+        "park": [390, 220],
+        "inside_mm": [120, 140, 270, 220],
+        "primitives": [{"name": "vertical-lift", "handle": [180, 160]}],
+    },
 }
 
 
@@ -19,10 +30,19 @@ class Table:
 
     def __init__(self, memory, delay=0.3):
         self.db, self.delay = memory, delay
-        self.state = memory.get("mock", {
-            "pens": {"blue": [0, 60, 0], "red": [0, 0, 0]},
-            "held": None, "hidden": {"black": [200, 180, 0]},
-            "box": "closed", "park_clear": True, "unknown": [], "base": [200, 240], "handle": [180, 160]})
+        self.state = memory.get(
+            "mock",
+            {
+                "pens": {"blue": [0, 60, 0], "red": [0, 0, 0]},
+                "held": None,
+                "hidden": {"black": [200, 180, 0]},
+                "box": "closed",
+                "park_clear": True,
+                "unknown": [],
+                "base": [200, 240],
+                "handle": [180, 160],
+            },
+        )
         self.stopped = False
         self.moves = []
 
@@ -80,25 +100,48 @@ class Table:
 
 
 def mixed_config():
-    profile = {"length_mm": [30,55], "width_mm": [12,25], "height_mm": 10, "pick_z":8,
-               "grip":.3, "jaw_offset_deg":90, "validated":True}
-    return dict(DEMO, setup="mixed", motion={"open":.9, "inspection":[0,0,90,0]},
-                profiles={"eraser":profile, "sponge":profile}, vision={"mixed":True})
+    profile = {
+        "length_mm": [30, 55],
+        "width_mm": [12, 25],
+        "height_mm": 10,
+        "pick_z": 8,
+        "grip": 0.3,
+        "jaw_offset_deg": 90,
+        "validated": True,
+    }
+    return dict(
+        DEMO,
+        setup="mixed",
+        motion={"open": 0.9, "inspection": [0, 0, 90, 0]},
+        profiles={"eraser": profile, "sponge": profile},
+        vision={"mixed": True},
+    )
 
 
 class MixedTable(Table):
     """Fictional object measurements and scripted semantic matches, offline."""
-    def __init__(self, memory, delay=.3):
+
+    def __init__(self, memory, delay=0.3):
         super().__init__(memory, delay)
         if not memory.get("mock"):
-            self.state.update(pens={**DEMO["layout"], "@eraser":[160,0,0], "@sponge":[160,80,0]},
-                              hidden={}, box="absent")
-        self.training_items = {key:self.item(key, [0,0,0]) for key in ("@eraser", "@sponge")}
+            self.state.update(
+                pens={**DEMO["layout"], "@eraser": [160, 0, 0], "@sponge": [160, 80, 0]},
+                hidden={},
+                box="absent",
+            )
+        self.training_items = {key: self.item(key, [0, 0, 0]) for key in ("@eraser", "@sponge")}
 
     def item(self, key, pose):
-        bgr = {"@eraser":[.6,.4,.9], "@sponge":[.1,.9,.9], "@mug":[.2,.3,.4]}[key]
-        return dict(pose=pose, length=40, width=20, area=800, valid=True,
-                    descriptor=bgr*3 + [1,1,.7], obstacle=pose[:2]+[23])
+        bgr = {"@eraser": [0.6, 0.4, 0.9], "@sponge": [0.1, 0.9, 0.9], "@mug": [0.2, 0.3, 0.4]}[key]
+        return {
+            "pose": pose,
+            "length": 40,
+            "width": 20,
+            "area": 800,
+            "valid": True,
+            "descriptor": bgr * 3 + [1, 1, 0.7],
+            "obstacle": pose[:2] + [23],
+        }
 
     async def scan(self, held):
         scene = await super().scan(held)
@@ -106,15 +149,23 @@ class MixedTable(Table):
         for key in list(scene["pens"]):
             if key.startswith("@"):
                 item = self.item(key, scene["pens"].pop(key))
-                items.append(dict(item, id=f"C{len(items)+1}", mock_name=key[1:]))
+                items.append(dict(item, id=f"C{len(items) + 1}", mock_name=key[1:]))
                 scene["unknown"].append(item["obstacle"])
         scene["candidates"] = items
         return scene
 
     async def identify(self, query, scene):
         await asyncio.sleep(self.delay)
-        wanted = "eraser" if query in ("the one beside the blue pen", "one beside the blue pen") else query.split()[-1]
+        wanted = (
+            "eraser"
+            if query in ("the one beside the blue pen", "one beside the blue pen")
+            else query.split()[-1]
+        )
         for item in scene["candidates"]:
             if item["mock_name"] == wanted:
-                return dict(id=item["id"], label=wanted, reason="simulated")
-        return dict(id=None, label="", reason="No unique simulated match. Try eraser or sponge.")
+                return {"id": item["id"], "label": wanted, "reason": "simulated"}
+        return {
+            "id": None,
+            "label": "",
+            "reason": "No unique simulated match. Try eraser or sponge.",
+        }
