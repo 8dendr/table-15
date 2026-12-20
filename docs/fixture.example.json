@@ -1,0 +1,59 @@
+{
+  "calibration_source": "synthetic",
+  "calibrated": false,
+  "setup": "example-table-15",
+  "layout": {
+    "blue": [180, 40, 0],
+    "red": [180, 0, 0],
+    "black": [180, -40, 0]
+  },
+  "buffer": [180, 85, 0],
+  "output": [180, -85, 0],
+  "tolerance_mm": 5,
+  "tolerance_deg": 6,
+  "clearance_size_mm": [120, 32],
+  "motion": {
+    "inspection": [70, 0, 80, 0],
+    "pick_z": 15,
+    "vertical_step_mm": 10,
+    "pen_grip": 0.25,
+    "open": 0.85,
+    "jaw_offset_deg": 90,
+    "zones": {
+      "tray": [111, -57, 245, 57],
+      "buffer": [111, 65, 245, 110],
+      "output": [111, -110, 245, -65],
+      "supply": [260, -24, 388, 30]
+    }
+  },
+  "box": {
+    "id": "example-lift-off",
+    "tolerance_mm": 4,
+    "base": [369, -93],
+    "park": [328, 69],
+    "inside_mm": [260, -107, 388, -27],
+    "operator_lift_check": false,
+    "primitives": [
+      {
+        "name": "vertical-lift",
+        "handle": [328, -65],
+        "grasp": [320, -65, 50],
+        "release": [320, 69, 40],
+        "lift_z": 85,
+        "yaw_deg": 0,
+        "grip": 0.4
+      }
+    ]
+  },
+  "profiles": {
+    "eraser": {
+      "length_mm": [30, 55],
+      "width_mm": [12, 25],
+      "height_mm": 10,
+      "pick_z": 8,
+      "grip": 0.3,
+      "jaw_offset_deg": 90,
+      "validated": false
+    }
+  }
+}

@@ -4,7 +4,9 @@ The setup is intended for separated capped pens on a rigid, uncluttered, flat li
 
 ## Fill the worksheet
 
-Use the [RUA](rua.md) and [camera](vision.md) guides first. The worksheet lives in local/station.json, outside git. Use measured millimetres in the RUA world frame and degrees. A synthetic camera template is provided only to illustrate field shapes. Never use its example dimensions on the real arm.
+Follow the [calibration guide](calibration.md). Use `python -m scout.setup --example` for a fully offline rehearsal. Run `python -m scout.setup` once to create `local/station.json` without overwriting an existing worksheet. This private file starts with synthetic values and `calibrated` false. Both the physical station and camera CLI reject `calibration_source` set to `synthetic`.
+
+Replace device identities using the [RUA guide](rua.md). Set `calibration_source` to `survey` for [read-only camera setup](vision.md) and keep `calibrated` false. Record actual measurements in RUA world millimetres and degrees. Never use assumed geometry for motion.
 
 * Give this setup a unique name in `setup`. Set the robot UUID, actual camera names, arm and world bounds in `rua`. Check motion and jaw calibration with the operator. Choose the lowest useful speed. Test arm reach and transitions in the viewer. Never bypass a refusal.
 * For each `layout` entry measure [centre X, centre Y, long-axis yaw] in the order **blue on operator left, red middle, black right**. Verify with a physical left marker even if the camera is rotated. No part of the planner sorts image pixels to decide operator left. Edit the targets or present the correctly arranged pens, inspect a scan, then type `teach` to replace this station's reference in SQLite. All labelled pens must be visible. Cap direction is ignored.
@@ -12,7 +14,8 @@ Use the [RUA](rua.md) and [camera](vision.md) guides first. The worksheet lives 
 * Set `clearance_size_mm` to the full padded length and width needed for the pen and fingers. Verify the smallest separation, placement tolerances and grasp alignment. Confirm the floor of the box, supply, output and tray have the same pickup plane.
 * In `motion`, measure the downward tool pose `inspection` as [x,y,z,jaw yaw]. Its height doubles as clear travel height. Its XY must be outside the camera's active work rectangle with visible inspection patch. Test the empty patch and each held pen. Set `pick_z` to the measured grasp and release height. `jaw_offset_deg` converts the object's long-axis angle to the RUA jaw yaw. Measure the offset. Jaw orientation is reduced modulo 180. Verify the equivalent grasp orientation on this assembly.
 * Teach `open` and `pen_grip` as normalized measured openings between 0 and 1. Use a calibrated nonzero grip target with compliant fingers. A stopped-short result halts the demo, even on contact. Vertical movement uses short previewed pose increments. `vertical_step_mm` must be positive and at most 15. Joint interpolation between checkpoints can curve. No Cartesian straight-line guarantee is implied.
-* Keep `calibrated` false until the operator has confirmed all targets and routes. Run the offline check after setting it true. It checks configuration, not physical feasibility.
+* Run `python -m scout.setup --review local/station.json` to list measurement groups still identical to the synthetic example. Inspect every field. Changing a single value can remove an entire group from this list.
+* Only after real measurements and operator confirmation of every target and route, set `calibration_source` to `measured` and `calibrated` to `true`. Then run `python -m scout.setup --check local/station.json`. This offline check rejects unchanged example groups. Passing cannot establish physical feasibility. Never change measurements just to pass.
 
 ## Lift-off lid
 

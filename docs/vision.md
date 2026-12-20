@@ -2,7 +2,7 @@
 
 Scout looks for separated, uniformly coloured pens on a fixed light-coloured mat. Supply, buffer, pickup, output and tray slots must be visible together. Use one capped pen per colour. Match the pen barrels to the colour labels, for example with a full sleeve of matte tape. Configure blue on the operator's left, red in the middle and black on the right when teaching the tray. A camera image may be rotated relative to the operator.
 
-The numbers in [vision.example.json](vision.example.json) describe **synthetic test images**. Copy that object under `vision` in your private station JSON, then replace every measurement with your own. Keep pictures and station files in `local/`. Commands below only read camera images. Keep motion disabled throughout camera setup.
+The [calibration worksheet](calibration.md) includes [synthetic test geometry](vision.example.json). Use `python -m scout.setup --example` to rehearse offline. The camera CLI rejects `calibration_source` set to `synthetic`. Keep pictures and station files in `local/` and motion disabled throughout camera setup.
 
 ## 1. Select a camera
 
@@ -10,12 +10,19 @@ Use Python 3.14 and run from the repository root.
 
 ```sh
 python -m pip install -r requirements-vision.txt
-mkdir -p local
-python -m scout.vision local/station.json --capture local/survey.png
+python -m scout.setup
 ```
 
+Use the existing `local/station.json` if already created. In that private file, replace the example camera identities, including the side device if used. For Cloud, also replace the [RUA identifiers](rua.md). Then set `calibration_source` to `survey` and leave `calibrated` false for read-only captures and scans.
+
 * With `source` set to `rua`, use a camera name from `rua camera list`, install the RUA dependencies and supply the Cloud environment and `rua` configuration. Include the overhead camera in `rua.required_cameras`.
-* With `source` set to `usb`, set `camera` to an integer device index. For example, the camera-only survey can use `{"vision":{"source":"usb","camera":0}}`. The process opens that camera briefly and discards warmup frames each time. Grant local permission when prompted. If the operating system exposes a D435 RGB stream through OpenCV, choose the colour device. This code uses no depth or IR data. Check the survey visually. Use a separate side camera or the RUA feed when the device is busy.
+* With `source` set to `usb`, set `camera` to an integer device index. Confirm the actual device index on this computer. The process opens that camera briefly and discards warmup frames each time. Grant local permission when prompted. If the operating system exposes a D435 RGB stream through OpenCV, choose the colour device. This code uses no depth or IR data. Check the survey visually. Use a separate side camera or the RUA feed when the device is busy.
+
+Capture a frame before measuring the view.
+
+```sh
+python -m scout.vision local/station.json --capture local/survey.png
+```
 
 Check focus, reflections, field of view and image size. Record `image_px` as [width, height] in original pixels. A rigid mount and stable diffuse light matter. Keep the robot and its shadow outside the workspace at the inspection pose. Use a designated operator to verify camera freshness before any real work.
 

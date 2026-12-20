@@ -7,7 +7,7 @@ Learn a team vocabulary, rehearse with the simulator and inspect the plan on a s
 Use a second checkout to leave the hardware repo and its Python environment alone.
 
 ```sh
-git clone --branch feature/robot-brain --single-branch https://github.com/8dendr/table-15.git scout-brain
+git clone --branch main --single-branch https://github.com/8dendr/table-15.git scout-brain
 cd scout-brain
 python3 -m scout.brain --offline
 ```

@@ -13,6 +13,7 @@ import cv2 as cv
 import numpy as np
 
 from . import candidates
+from .calibration import EXAMPLE_CAMERA
 from .errors import StationError
 
 SCALE = 2  # rectified pixels per millimetre
@@ -408,10 +409,15 @@ async def main():
     args = parser.parse_args()
     require(not (args.capture and args.annotate), "Choose either --capture or --annotate")
     station = json.loads(Path(args.station).read_text())
+    require(
+        station.get("calibration_source", "survey") in ("survey", "measured"),
+        "Example disabled. Configure the actual camera in a private survey first.",
+    )
     cfg = station["vision"]
     if args.side:
         require(args.capture and not args.state, "--side requires --capture without --state")
         cfg = cfg["box"]["lift"]
+    require(cfg["camera"] != EXAMPLE_CAMERA, "Select the actual survey camera")
     rua = None
     if cfg["source"] == "rua":
         from .rua import Rua

@@ -1,6 +1,6 @@
 {
   "source": "rua",
-  "camera": "REPLACE_WITH_OVERHEAD_NAME",
+  "camera": "example_overhead",
   "image_px": [800, 640],
   "timeout_s": 2.0,
   "workspace_mm": [110, -115, 390, 115],

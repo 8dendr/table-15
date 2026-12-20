@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
+from .calibration import EXAMPLE_CAMERA, EXAMPLE_ROBOT
 from .errors import StationError
 
 
@@ -43,6 +44,11 @@ class Rua:
 
     async def start(self):
         """Verify the Cloud UUID and open the read stream. No control session yet."""
+        require(
+            self.config.get("robot_id") != EXAMPLE_ROBOT
+            and EXAMPLE_CAMERA not in self.config.get("required_cameras", []),
+            "Example station cannot connect to RUA",
+        )
         from hebbian_rua import RuaClient
 
         require(self.client is None, "RUA already connected")

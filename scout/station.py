@@ -3,7 +3,8 @@
 import asyncio
 import math
 
-from .planner import Pause, axes
+from .calibration import require_measured
+from .planner import Pause, axes, validate_layout
 from .rua import Rua
 from .vision import Vision
 
@@ -45,6 +46,7 @@ class Station:
         self.share_images = False
 
     async def start(self):
+        self.validate()
         await self.rua.start()
         await self.rua.check()
 
@@ -55,8 +57,13 @@ class Station:
         check(set(layout) == set(self.cfg["vision"]["colors"]), "Layout and camera colours differ.")
 
     def validate(self):
+        require_measured(self.cfg)
+        self.validate_geometry()
+
+    def validate_geometry(self):
+        """Static checks shared by the offline example and the measured station."""
         cfg, m = self.cfg, self.motion
-        check(cfg["calibrated"] is True and cfg["setup"].strip(), "Complete station calibration.")
+        validate_layout(cfg["layout"], cfg)
         check(
             0 < cfg["tolerance_mm"] <= 10 and 0 < cfg["tolerance_deg"] <= 12,
             "Use tight placement tolerances.",
@@ -144,10 +151,12 @@ class Station:
             check(
                 rect[0] < rect[2]
                 and rect[1] < rect[3]
+                and bounds[0][0] <= rect[0] < rect[2] <= bounds[0][1]
+                and bounds[1][0] <= rect[1] < rect[3] <= bounds[1][1]
                 and inside(rect, area)
                 and inside(rect[2:], area)
                 and all(separated(rect, b) for b in rects[:i]),
-                "Separate all zones and fit them inside the workspace.",
+                "Separate zones and fit them inside the workspace and XYZ bounds.",
             )
 
     async def at_inspection(self, opening):

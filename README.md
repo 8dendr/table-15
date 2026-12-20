@@ -6,7 +6,15 @@ Our goal is to help blind and visually impaired people find their belongings and
 
 ## What the prototype does today
 
-Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo. Spoken descriptions of the workspace and reports of what has changed are planned features.
+In simulation, Scout restores a pen tray, remembers what it delivered, and changes course when you correct a voice request. Built in Python for the Hebbian Robotics × OpenAI hackathon. This is a supervised, nonclinical tabletop demo. Spoken descriptions of the workspace and reports of what has changed are planned features.
+
+[Watch the physical trials](https://8dendr.github.io/table-15/) · [60-second walkthrough and feature guide](docs/capabilities.md) · [Illustrated calibration workbook](docs/calibration.md)
+
+| What we tested | Result |
+| --- | --- |
+| Supervised SO-101 pickup | Three slips, then one sustained red-pen hold. See [trial data](docs/assets/trials.csv) and [release evidence](docs/assets/release-open.jpg). |
+| Voice and memory | Live commands against a simulated table. A correction returns blue to its saved place before red is delivered. |
+| Camera and planning | Reproducible synthetic images exercise OpenCV, the lid-state check and a four-transfer sort. Physical sorting and end-to-end voice delivery remain to be tested. |
 
 [Open the SO-101 digital twin](twin/README.md) to replay the pen pickup and gripper check, explore joint limits or watch live read-only RUA telemetry.
 
@@ -24,9 +32,20 @@ The simulated table starts with red on the operator's left, blue in the middle a
 
 For interactive simulation run `python3 -m scout`. Try `arrange`, `get me the blue pen`, `get me the red one instead`, `return` and `status`. State persists in data/simulation.db. The scripted rehearsal uses a fresh in-memory database every time. The simulation models discrete actions and injected results, without physics.
 
+## Rehearse calibration without a robot
+
+In the project environment with [OpenCV and NumPy](requirements-vision.txt), run both offline checks.
+
+```sh
+python -m scout.setup --example
+python twin/vision/rehearse.py
+```
+
+The first command scans generated overhead images and verifies every transfer. The second fits a fictional D435 pose and checks three held-out landmarks. Neither uses a device or saves a calibration. The [illustrated workbook](docs/calibration.md) explains the assumed dimensions, camera rotation, lid, grip settings and operator checks.
+
 ## Robot brain and dashboard
 
-On the `feature/robot-brain` branch, launch a separate simulated workspace with Python 3.11+.
+Launch a separate simulated workspace with Python 3.11+.
 
 ```sh
 python3 -m scout.brain --offline
@@ -69,9 +88,9 @@ For OpenAI Realtime, use `python -m scout --voice`. Both commands control the si
 ## Configure the assigned SO-101
 
 1. With the operator, identify the physical cutoff, clear the full arm sweep and check mount, clearance and calibration. Follow the [Cloud account and read-only checks](docs/rua.md). Match the server to the pinned RUA 0.3.0 SDK. Python 3.13 failed to import it in testing.
-2. Run `python -m scout.setup` once to create a private, disabled local/station.json worksheet. Replace **all** example measurements. See the [station checklist](docs/station.md).
+2. Run `python -m scout.setup` once to create a private, disabled local/station.json worksheet. Follow the [workbook](docs/calibration.md) to replace device identities, select `survey` for camera setup and replace **all** assumed measurements.
 3. Calibrate [overhead, inspection and optional side cameras](docs/vision.md). Use `python -m scout.vision local/station.json` to inspect positions without motion. The [optional D435 depth diagnostic](docs/depth.md) is independent. An overhead RGB camera plus explicit human lid confirmation works without depth.
-4. Validate with `python -m scout.setup --check local/station.json`. Confirm all routes physically with staff. Start `python -m scout --station local/station.json` for typed control. Add `--voice` only after rehearsing the exact task. Startup performs a scan and does not enable motors or resume earlier work.
+4. Review with `python -m scout.setup --review local/station.json`. Complete the [station checklist](docs/station.md) and verify routes with staff before declaring the station measured. Validate with `python -m scout.setup --check local/station.json`. Start `python -m scout --station local/station.json` for typed control. Add `--voice` only after rehearsing the exact task. Startup performs a scan and does not enable motors or resume earlier work.
 5. Have the operator position and enable the arm in the viewer at the calibrated inspection pose, then give Scout sole control. Type `arm` at the console to authorize the local worker. Check `scan` then start with one supervised request.
 
 **Keep the station stop and physical cutoff accessible.** Type `stop` to latch a software stop. Speech or closing a window cannot guarantee a stop. A disconnected client may leave a running job or powered arm. For danger use the venue emergency procedure. Power removal can drop the arm. Follow the [hardware operating guide](https://github.com/Hebbian-Robotics/rua/blob/main/docs/so101-manual-control.md) for support and shutdown.

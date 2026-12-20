@@ -1,0 +1,141 @@
+{
+  "source": "synthetic",
+  "captured_unix_nano": 0,
+  "purpose": "Fictional geometry for offline regression only. No camera capture or physical calibration.",
+  "intrinsics": {
+    "width": 640,
+    "height": 480,
+    "fx": 384,
+    "fy": 384,
+    "ppx": 320,
+    "ppy": 240
+  },
+  "points": [
+    {
+      "id": "A",
+      "split": "fit",
+      "base_mm": [
+        80,
+        -150,
+        0
+      ],
+      "pixel": [
+        234,
+        336
+      ],
+      "depth_mm": 600
+    },
+    {
+      "id": "B",
+      "split": "fit",
+      "base_mm": [
+        350,
+        -150,
+        0
+      ],
+      "pixel": [
+        406,
+        336
+      ],
+      "depth_mm": 601
+    },
+    {
+      "id": "C",
+      "split": "fit",
+      "base_mm": [
+        350,
+        150,
+        0
+      ],
+      "pixel": [
+        406,
+        144
+      ],
+      "depth_mm": 599
+    },
+    {
+      "id": "D",
+      "split": "fit",
+      "base_mm": [
+        80,
+        150,
+        0
+      ],
+      "pixel": [
+        234,
+        144
+      ],
+      "depth_mm": 600
+    },
+    {
+      "id": "E",
+      "split": "fit",
+      "base_mm": [
+        135,
+        100,
+        90
+      ],
+      "pixel": [
+        260,
+        165
+      ],
+      "depth_mm": 511
+    },
+    {
+      "id": "F",
+      "split": "fit",
+      "base_mm": [
+        285,
+        -100,
+        60
+      ],
+      "pixel": [
+        370,
+        311
+      ],
+      "depth_mm": 539
+    },
+    {
+      "id": "G",
+      "split": "holdout",
+      "base_mm": [
+        165,
+        -100,
+        40
+      ],
+      "pixel": [
+        286,
+        309
+      ],
+      "depth_mm": 560
+    },
+    {
+      "id": "H",
+      "split": "holdout",
+      "base_mm": [
+        300,
+        95,
+        70
+      ],
+      "pixel": [
+        382,
+        171
+      ],
+      "depth_mm": 531
+    },
+    {
+      "id": "I",
+      "split": "holdout",
+      "base_mm": [
+        210,
+        -10,
+        0
+      ],
+      "pixel": [
+        317,
+        246
+      ],
+      "depth_mm": 599
+    }
+  ]
+}

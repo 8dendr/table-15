@@ -43,7 +43,7 @@ class TestCloud(unittest.IsolatedAsyncioTestCase):
         import hebbian_rua
         from hebbian_rua.client.contract.server_api import UnixNanos
 
-        uid = "00000000-0000-0000-0000-000000000000"
+        uid = "00000000-0000-0000-0000-000000000001"
         self.adapter = Rua(
             {
                 "robot_id": uid,

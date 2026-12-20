@@ -48,17 +48,17 @@ python -m unittest tests.test_candidates tests.test_vision
 
 The tray can contain previously unseen props. The system can describe them before the operator authorizes any physical handling. The same database retains approved examples across restarts. Each approved name represents one physically distinct item. No part of a GPT response is interpreted as a grasp, dimension, profile or robot instruction.
 
-Configure profiles **before** creating the station database. Put this field at the top level alongside `motion`. Replace the blanks with real, supervised measurements. Keep `validated` false until staff have checked the specific object, route, clearances, inspection patch and release.
+Configure profiles **before** creating the station database. The [fixture example](fixture.example.json) already includes this top-level field alongside `motion`. These numbers are synthetic. Follow the [calibration guide](calibration.md) and replace each one with supervised measurements. Keep `validated` false until staff have checked the specific object, route, clearances, inspection patch and release.
 
 ```json
 "profiles": {
   "eraser": {
-    "length_mm": [null, null],
-    "width_mm": [null, null],
-    "height_mm": null,
-    "pick_z": null,
-    "grip": null,
-    "jaw_offset_deg": null,
+    "length_mm": [30, 55],
+    "width_mm": [12, 25],
+    "height_mm": 10,
+    "pick_z": 8,
+    "grip": 0.3,
+    "jaw_offset_deg": 90,
     "validated": false
   }
 }

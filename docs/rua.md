@@ -32,11 +32,11 @@ Refresh the token before each run. Never print the token. Use a complete UUID be
 
 ## 2. Teach the environment
 
-Copy the [rua section](rua.example.json) into the private station configuration. Enter the same UUID, exact arm name and all indispensable Cloud camera names. For local USB only use an empty list. A local camera has no server-side motion interlock. Maintain continuous human supervision.
+Follow the [calibration guide](calibration.md) to generate the private worksheet. It already includes the [RUA example](rua.example.json). Enter the same UUID, exact arm name and all indispensable Cloud camera names. For local USB only use an empty list. A local camera has no server-side motion interlock. Maintain continuous human supervision.
 
 Enter measured min/max pairs for world X, Y and Z in mm. Include the verified starting and return poses. Confine the box to known clear space. Never widen limits to hide a refusal. Sync clocks before using the system. The driver rejects arm feedback older than one second, repeated or missing camera timestamps and frames older than 1.5 s. A frame predating the last completed command is also refused. Verify the image is actually live before control. Some camera backends do not send timestamps.
 
-Use the [manual guide](https://github.com/Hebbian-Robotics/rua/blob/main/docs/so101-manual-control.md#controls) with the operator to establish reach, jaw yaw, downward grasp, safe travel heights, jaw widths, clearances and release points for **each** pen. Only use positions and transitions whose complete physical trajectories have been validated. Joint interpolation may sweep outside the volume between endpoints. A preview only checks feasibility against the robot model. The example configuration intentionally omits coordinates.
+Use the [manual guide](https://github.com/Hebbian-Robotics/rua/blob/main/docs/so101-manual-control.md#controls) with the operator to establish reach, jaw yaw, downward grasp, safe travel heights, jaw widths, clearances and release points for **each** pen. Only use positions and transitions whose complete physical trajectories have been validated. Joint interpolation may sweep outside the volume between endpoints. A preview only checks feasibility against the robot model. Example coordinates are synthetic. After replacing device identities, use `survey` for [read-only camera work](vision.md). Finish the [station checklist](station.md) with measured values and operator verification before declaring the station `measured` and running `python -m scout.setup --check local/station.json`.
 
 ## 3. Supervised operation
 

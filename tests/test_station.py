@@ -11,6 +11,9 @@ from scout.setup import template, validate
 
 def test_fixture():
     c = template()
+    # Exercise compatibility with pre-existing operator files using fake hardware.
+    del c["calibration_source"]
+    c["rua"]["robot_id"] = "00000000-0000-0000-0000-000000000001"
     c.update(
         calibrated=True,
         setup="synthetic",

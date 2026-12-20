@@ -44,3 +44,18 @@ python vision/calibrate.py verify registration.json pose-*.json
 Click the marker center. Keep the arm stationary throughout capture. The 20-second timestamp check rejects stale snapshots and requires synchronized clocks. It cannot establish that the pose stayed fixed. Verification compares predicted and observed marker locations and applies the same residual thresholds as registration. It also reports the telemetry minima and maxima of the accepted samples only, with five joints in RUA order and gripper opening as a fraction.
 
 A single marker checks position. It cannot identify all joint angles, validate jaw travel, establish hardware stops or certify collision clearance. The observed span may cover only a small part of the motion range. The transform and observations do not modify servo calibration.
+
+## Rehearse without a camera
+
+From the **repository root**, use Python 3.10+ with NumPy installed.
+
+```sh
+python twin/vision/rehearse.py
+python -m unittest discover -s twin/vision -v
+```
+
+The [synthetic observations](observations.synthetic.json) pair each [example target](targets.example.json) with a pixel and axial depth. Imagine a downward-facing camera at `[215, 0, 600]` mm in base coordinates. Its image axes follow base +X and −Y. The fictional rectified 640×480 profile uses 384 px focal lengths and principal point `[320, 240]`. We round projections to whole pixels and add a repeating 0, +1, −1 mm depth error to A through I.
+
+A–F determine the transform. G–I independently check it. Expect **0.971 mm fit RMS** and **1.204 mm holdout RMS**. The tests also corrupt I by 25 mm and check that the fit fails. These numbers describe only this simulation.
+
+The rehearsal requires `source=synthetic` and a zero capture timestamp. It prints residuals, discards transforms and writes no registration. Verification rejects mixing synthetic and D435 sources. For a physical setup, start with a fresh survey and capture as described above. Keep the example separate from station files.
