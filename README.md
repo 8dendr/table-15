@@ -18,6 +18,20 @@ The simulated table starts with red on the operator's left, blue in the middle a
 
 For interactive simulation run `python3 -m scout`. Try `arrange`, `get me the blue pen`, `get me the red one instead`, `return` and `status`. State persists in data/simulation.db. The scripted rehearsal uses a fresh in-memory database every time. The simulation models discrete actions and injected results, without physics.
 
+## Robot brain and dashboard
+
+On the `feature/robot-brain` branch, launch a separate simulated workspace with Python 3.11+.
+
+```sh
+python3 -m scout.brain --offline
+```
+
+Open [Scout](http://127.0.0.1:8765). Teach “I use red for marking homework”, then ask “I am marking homework”. Record and replay a routine, correct a pickup mid-task and review the results under **Activity**. **Stop** applies only to the simulator.
+
+For team memory, configure a private `.env.brain` on each trusted computer and start `python3 -m scout.brain`. A synced memory never triggers an action. Run `python3 -m scout.brain.plan "I am marking homework"` on the same computer to preview a plan without dispatching it.
+
+[Dashboard and demo](docs/brain.md) · [Supabase team setup](docs/sync.md) · [Teaching examples](docs/learning.md) · [Optional voice](docs/brain-voice.md)
+
 ## Try the mixed-object demo
 
 ```sh
