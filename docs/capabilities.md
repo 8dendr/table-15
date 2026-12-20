@@ -1,22 +1,32 @@
-# What Scout can demonstrate
+# Scout walkthrough and feature guide
 
-A blind or low-vision user might know which pen they want and still need help finding it after someone moves it. Scout's goal is to let that person ask for an item, change their mind, and have it returned to a familiar place. The prototype uses a **fixed output tray**. Spoken descriptions of the whole workspace, reports of what changed and independent home use remain future work.
+**[Watch Scout pick up a red pen and hand it to a person](https://www.youtube.com/watch?v=Srd86HID0Bs)** · [Full feature list](../README.md#scout-features) · [Engineering trials](https://8dendr.github.io/table-15/)
 
-**Two demonstrations support different claims.** A supervised SO-101 lifted and held a pen in one of four recorded trials. Live voice commands and corrections have been exercised against a simulated table. The full voice-to-physical-delivery sequence still needs an end-to-end trial.
+## The 60-second demo
 
-## A 60-second walkthrough
+A blind or low-vision person may know exactly which pen they want. If someone else has moved it, finding it becomes a separate task. Team 15 built Scout around a simple request that could help in this situation, “Get me the red pen.”
 
-Before presenting, open the [trial report](index.html) at trial 4. In the repository root, use Python 3.11+ to launch a disposable [dashboard](http://127.0.0.1:8765) with `python3 -m scout.brain --offline --db :memory:`. Keep a second terminal ready. This rehearsal needs no credentials or hardware.
+The hackathon film follows that idea through a **physical pickup and handoff**. The red pen gives us three questions to explore in the repository.
 
-| Time | Show | Explain |
+| Question | How to explore it |
+| --- | --- |
+| How does Scout identify the right object? | The [engineering report](https://8dendr.github.io/table-15/) explains how the team checked the red pen's position and orientation using camera imagery. The separate [mixed-object pipeline](candidates.md) uses OpenCV and GPT vision to match everyday descriptions to visible objects. |
+| How do we know the grip held? | Compare the [pickup clip](assets/4.mp4) with the [later camera check](assets/proof-held.jpg). In the [four instrumented trials](assets/trials.csv), three attempts slipped. The fourth sustained a hold and ended with a tabletop release. These measurements describe that trial only. |
+| What if I ask for a different pen? | In the simulator, interrupt a blue-pen request with “Get me the red one instead”. Scout verifies blue's return before delivering red. You can also teach it that red is your marking pen. |
+
+The film illustrates the intended user experience. The station software delivers to a **fixed output tray** and has no direct-to-hand mode. The project still needs repeatable tests linking a spoken request to physical delivery. Spoken workspace descriptions, change reports and independent home use remain future work.
+
+## Try the software after watching
+
+Run these commands from the repository root with Python 3.11+ on macOS or Linux. All three run offline with simulated objects.
+
+| Try | Command | What to look for |
 | --- | --- | --- |
-| 0–10 s | Point to the tray and the separate output. | “If someone moves my things, I want to be able to ask for the pen I need and change my mind.” |
-| 10–25 s | Play the [physical pickup](assets/4.mp4), then show the [hold check](assets/proof-held.jpg). | “Three attempts slipped. With a revised grip closer to the middle of the barrel, the fourth held.” |
-| 25–45 s | Run `python3 -m scout --demo`. Point out the blue return before the red delivery in the terminal. | “Now we're in simulation. Scout restores the tray. I ask for blue, then change to red during pickup. Scout checks that blue is home before fetching red.” |
-| 45–55 s | Type “I use red for marking homework” and then “What is marking homework?” in the dashboard. | “I can teach Scout my vocabulary and check which pen it would choose.” |
-| 55–60 s | Show the [four results](assets/trials.csv). | “Next we’ll repeat the same start, vary only the grip point and check for a ten-second hold.” |
+| Change a request mid-pick | `python3 -m scout --demo` | The tray starts shuffled. Scout opens the simulated box, sorts the pens and receives the correction while holding blue. Watch the verified return before red reaches the output. |
+| Ask by description | `python3 -m scout --mixed-demo` | The simulated matcher resolves “the one beside the blue pen” to an eraser, then returns it before retrieving the sponge. |
+| Teach a preference | `python3 -m scout.brain --offline --db :memory:` | Open the [dashboard](http://127.0.0.1:8765). Type “I use red for marking homework”, then “What is marking homework?” to check recall. “I am marking homework” requests the red pen. This session forgets its data when closed. |
 
-The script injects the correction at a reproducible moment. For a live microphone demonstration, use the [voice dashboard](brain-voice.md) in a separate session with consent and network access. Wait for the first transcript before saying “Get me the red one instead.”
+For persistent learning, omit `--db :memory:`. Try recording a routine, then restart and replay it. [Supabase](sync.md) can share preferences between trusted computers. For a separate live microphone test, follow the [voice dashboard guide](brain-voice.md). Wait for the first transcript before asking for the red pen instead. A moving meter alone only confirms audio input.
 
 ## What happens when a request changes
 
@@ -59,6 +69,6 @@ The [station store](../scout/store.py) separately records observations, commands
 
 ## Evidence and remaining tests
 
-The [trial report](index.html) documents side RGB from a D435 and wrist imagery, OpenCV axis fitting and TensorFlow template scoring. The arm followed a precomputed route under supervision. Trial 4 took **11.68 seconds** from staged checks to lift job completion. Preparation and hold checks fall outside that interval. The clip ends before the job completes. Separate stills document the [hold after 6 minutes 33 seconds](assets/release-held.jpg) and [tabletop release](assets/release-open.jpg). Starting conditions and settings varied, so one hold cannot establish a repeatable success rate or isolate which change helped.
+The [trial report source](index.html) documents side RGB from a D435 and wrist imagery, OpenCV axis fitting and TensorFlow template scoring. The arm followed a precomputed route under supervision. Trial 4 took **11.68 seconds** from staged checks to lift job completion. Preparation and hold checks fall outside that interval. The clip ends before the job completes. Separate stills document the [hold after 6 minutes 33 seconds](assets/release-held.jpg) and [tabletop release](assets/release-open.jpg). Starting conditions and settings varied, so one hold cannot establish a repeatable success rate or isolate which change helped.
 
 Run `python3 -m unittest discover -s tests` in the project environment to exercise [automated checks](../tests/). Simulated actions and synthetic images cannot validate grip force, visibility under occlusion or physical stopping distance. Physical tray sorting, toolbox opening, mixed-object delivery and mid-pick correction each need their own supervised evidence.
