@@ -11,16 +11,22 @@ from .commands import describe, propose
 from .row import PREFERENCE, tray, verified
 
 
-def project(text, state, pending=None):
+def orient(text, top_down):
+    if not top_down:
+        return text
+    return text.replace("Left", "Top").replace("left", "top").replace("right", "bottom")
+
+
+def project(text, state, pending=None, *, top_down=False):
     request = propose(text, state, pending=pending)
     frames = []
     for move in request.moves:
         predicted = move.expected(state)
         frames.append({"pen": move.pen, "from": move.source, "to": move.destination,
-                       "label": move.describe(), "slots": predicted})
+                       "label": orient(move.describe(), top_down), "slots": predicted})
         state = predicted
-    return {"intent": request.intent, "message": request.response, "frames": frames,
-            "after": describe(state) if frames else "", "heard": text}
+    return {"intent": request.intent, "message": orient(request.response, top_down), "frames": frames,
+            "after": orient(describe(state), top_down) if frames else "", "heard": text}
 
 
 def rehearsal():
@@ -39,7 +45,7 @@ def rehearsal():
 
 
 class App:
-    def __init__(self, frame=None, movie=None, microphone=None):
+    def __init__(self, frame=None, movie=None, microphone=None, top_down=False):
         self.assets = {"/": ("text/html; charset=utf-8",
                              Path(__file__).with_name("index.html").read_bytes())}
         order = ("blue", "red", "yellow")
@@ -47,7 +53,7 @@ class App:
             import cv2 as cv
             from .vision import read_order
             image = cv.imread(str(frame))
-            order, _ = read_order(image)
+            order, _ = read_order(image, top_down=top_down)
             self.assets["/scan.jpg"] = ("image/jpeg", cv.imencode(".jpg", image)[1].tobytes())
         if movie:
             if movie.suffix.lower() != ".mp4" or movie.stat().st_size > 60_000_000:
@@ -59,8 +65,8 @@ class App:
             from .listen import model
             self.model = model()
         self.start = tray(order)
-        self.allowed = {describe(self.start), "Simulation stopped. No more moves are queued."}
-        self.config = {"narrate": sys.platform == "darwin", "initial": self.start, "preference": PREFERENCE,
+        self.allowed = {orient(describe(self.start), top_down), "Simulation stopped. No more moves are queued."}
+        self.config = {"topDown": top_down, "narrate": sys.platform == "darwin", "initial": self.start, "preference": PREFERENCE,
                        "frame": bool(frame), "movie": bool(movie), "microphone": microphone}
 
     def process(self, data):
@@ -83,7 +89,7 @@ class App:
         previous = None
         if pending in PREFERENCE:
             previous = propose(f"get {pending}", tuple(slots))
-        answer = project(text, tuple(slots), previous)
+        answer = project(text, tuple(slots), previous, top_down=self.config["topDown"])
         self.allowed.add(answer["message"])
         if answer["after"]:
             self.allowed.add("Simulated. " + answer["after"])
@@ -150,11 +156,12 @@ def main():
     parser.add_argument("--frame", type=Path, help="Local 320 by 240 wrist image to seed the rehearsal.")
     parser.add_argument("--movie", type=Path, help="Optional local recording of a physical trial.")
     parser.add_argument("--mic", help="Exact local microphone name. Only listens on button press.")
+    parser.add_argument("--top-down", action="store_true", help="Read horizontal pens from top to bottom.")
     args = parser.parse_args()
     if args.demo:
         rehearsal()
         return
-    app = App(args.frame, args.movie, args.mic)
+    app = App(args.frame, args.movie, args.mic, args.top_down)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.local = f"127.0.0.1:{server.server_port}"
         server.app = app

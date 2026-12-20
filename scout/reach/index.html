@@ -89,6 +89,12 @@ video{display:block;width:100%;margin-top:14px}
 @media(max-width:930px){main{padding:0 20px 40px}.grid{grid-template-columns:1fr}.top{margin-top:23px}.top>button{display:none}.slot strong{font-size:18px}.penarea{height:145px}section,.panel{padding:18px}}
 @media(max-width:540px){main{padding:0 13px 40px}.wordmark{font-size:24px}.wordmark svg{width:30px}nav{gap:6px}nav button{font-size:14px;padding:8px 10px}#tray{padding:7px;gap:6px}.slot .number{font-size:10px}.slot strong{font-size:16px}section,.panel{padding:14px}.service .slot{flex-direction:column;justify-content:center;padding:9px}.goal b{font-size:16px}#operator{flex-direction:column;align-items:start}.head{align-items:start;flex-wrap:wrap}.small{font-size:11px}#source{flex-direction:column;align-items:start}#source img{width:100%}.penarea{height:121px}header{gap:6px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+.horizontal #tray{grid-template-columns:1fr}
+.horizontal #tray .slot{display:grid;grid-template-columns:72px minmax(95px,1fr) 65px;gap:8px;min-height:82px}
+.horizontal .penarea{height:54px;overflow:hidden}
+.horizontal .pen{position:absolute;height:min(19vw,208px);transform:rotate(90deg)}
+@media(max-width:930px){.horizontal .pen{height:min(39vw,230px)}}
+@media(max-width:540px){.horizontal #tray .slot{grid-template-columns:48px minmax(75px,1fr) 51px}.horizontal .pen{height:32vw}}
 </style>
 </head>
 <body>
@@ -178,7 +184,7 @@ function cancel(){
 }
 function reset(){
  cancel();slots=config.initial.slice();display();el('history').replaceChildren();el('step').textContent='Ready';
- respond('Left to right, '+slots.slice(0,3).join(', ')+'.');
+ respond((config.topDown?'Top to bottom, ':'Left to right, ')+slots.slice(0,3).join(', ')+'.');
 }
 async function send(text,listen=false){
  if(busy){if(/\b(stop|wait|cancel|halt|freeze)\b/i.test(text))el('stop').click();return}
@@ -224,7 +230,7 @@ el('reset').onclick=reset;
 if('speechSynthesis' in window)speechSynthesis.getVoices();
 lock(true);
 fetch('/config').then(r=>r.json()).then(data=>{
- config=data;el('speak').hidden=!config.microphone;
+ config=data;if(config.topDown){document.body.classList.add('horizontal');labels[0]='Top';labels[2]='Bottom'}el('speak').hidden=!config.microphone;
  if(config.frame){el('photo').src='/scan.jpg';el('photo').alt='Wrist image of '+config.initial.slice(0,3).join(', ');el('detected').textContent='Starting order · '+config.initial.slice(0,3).join(', ');el('source').hidden=false}
  if(config.movie){document.querySelector('video').src='/trial.mp4';el('evidence').hidden=false}
  reset();

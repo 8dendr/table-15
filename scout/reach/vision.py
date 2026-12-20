@@ -10,8 +10,12 @@ def require(condition, message):
         raise Pause(message)
 
 
-def read_order(image):
+def read_order(image, *, top_down=False):
+    """Fit axes at the center of a wrist image, in its original coordinates."""
     require(image is not None and image.shape == (240, 320, 3), "Need the wrist view")
+    if top_down:
+        image = cv.transpose(image)
+    midline = image.shape[0] / 2
     h, s, v = cv.split(cv.cvtColor(image, cv.COLOR_BGR2HSV))
     masks = {
         "blue": (h >= 87) & (h <= 113) & (s > 85) & (v > 47),
@@ -33,16 +37,20 @@ def read_order(image):
             if abs(vy) < .58:
                 continue
             dx = vx/vy
-            u = cx+(120-cy)*dx
+            u = cx+(midline-cy)*dx
             candidates.append(dict(x=round(u, 2), slope=round(dx, 4),
                                    width=round(width, 2), length=round(length, 2),
                                    center=[round(x, 2), round(y, 2)]))
         require(len(candidates) == 1, "No unique "+name+" barrel")
         found[name] = candidates[0]
     order = sorted(found, key=lambda k: found[k]['x'])
-    for y in [85, 120, 145]:
-        xs = [found[k]['x'] + (y-120)*found[k]['slope'] for k in order]
+    for y in [midline - 35, midline, midline + 25]:
+        xs = [found[k]['x'] + (y-midline)*found[k]['slope'] for k in order]
         require(min(np.diff(xs)) > 14, 'Overlapping pen axes')
+    if top_down:
+        for item in found.values():
+            item["y"] = item.pop("x")
+            item["center"].reverse()
     return order, found
 
 

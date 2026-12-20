@@ -61,3 +61,17 @@ class CloseViewTests(unittest.TestCase):
         hsv[:195, 170:200] = [177, 180, 125]
         hsv[:195, 201:290] = [18, 110, 168]
         self.assertFalse(yellow_next_to_red(hsv).any())
+
+
+@unittest.skipIf(cv is None, "Install requirements-vision.txt")
+class HorizontalTests(unittest.TestCase):
+    def test_all_orders_top_to_bottom(self):
+        for row in itertools.permutations(COLORS):
+            frame = np.full((240, 320, 3), 210, np.uint8)
+            for y, color in zip([33, 104, 176], row):
+                cv.line(frame, (43, y+7), (247, y-7), COLORS[color], 15)
+            order, info = read_order(frame, top_down=True)
+            self.assertEqual(order, list(row))
+            self.assertLess(info[row[0]]["y"], info[row[1]]["y"])
+            with self.assertRaises(Pause):
+                read_order(frame)

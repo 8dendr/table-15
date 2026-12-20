@@ -29,3 +29,11 @@ class AppTests(unittest.TestCase):
         self.assertEqual(result["frames"], [])
         with self.assertRaises(Pause):
             app.process({"text": "get blue", "slots": ["red"] * 5})
+
+    def test_horizontal_language(self):
+        app = App(top_down=True)
+        answer = app.process({"text": "where is the blue pen?", "slots": list(app.start)})
+        self.assertIn("top", answer["message"])
+        result = project("retrieve red pen", tray(), top_down=True)
+        self.assertIn("bottom", result["message"])
+        self.assertIn("Top to bottom", result["after"])
