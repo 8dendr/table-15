@@ -12,6 +12,8 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+from . import candidates
+
 SCALE = 2  # rectified pixels per millimetre
 
 
@@ -42,6 +44,12 @@ class Vision:
         self.seen = deque(maxlen=24)
         self.lock = asyncio.Lock()
         self.side = None
+        self.annotated_jpeg = None
+        mixed = config.get("mixed")
+        self.mixed = {} if mixed is True else mixed
+        if self.mixed is False:
+            self.mixed = None
+        require(self.mixed is None or isinstance(self.mixed, dict), "Expected mixed settings")
 
     def _usb(self):
         # Open a fresh stream on each read rather than consuming a queued old frame.
@@ -158,6 +166,7 @@ class Vision:
         lengths, widths = self.cfg["length_mm"], self.cfg["width_mm"]
         xmin, ymin = self.cfg["workspace_mm"][:2]
         pens, unknown = {}, []
+        items, pen_rects = [], []
         bands = {k: mask(hsv, v) for k, v in self.cfg["colors"].items()}
         for blob in contours(fg):
             area = cv.contourArea(blob) / SCALE**2
@@ -171,6 +180,7 @@ class Vision:
             (u, v), (a, b), theta = cv.minAreaRect(blob)
             length, width = max(a, b) / SCALE, min(a, b) / SCALE
             center = [xmin + u / SCALE, ymin + v / SCALE]
+            pose = center + [(theta + (90 if b > a else 0)) % 180]
             region = np.zeros_like(fg)
             cv.drawContours(region, [blob], -1, 255, cv.FILLED)
             pixels = region > 0
@@ -183,9 +193,28 @@ class Vision:
             ):
                 color = matches[0]
                 require(color not in pens, "Duplicate pen: " + color)
-                pens[color] = center + [(theta + (90 if b > a else 0)) % 180]
+                pens[color] = pose
+                pen_rects.append({"pose": pose, "length": length, "width": width})
             else:
-                unknown.append(center + [math.hypot(length, width) / 2])
+                obstacle = center + [math.hypot(length, width) / 2]
+                unknown.append(obstacle)
+                if self.mixed is not None:
+                    require(len(items) < 30, "Too much foreground. Check lighting and reference.")
+                    items.append(
+                        candidates.describe(
+                            plane,
+                            blob,
+                            region,
+                            fg,
+                            pose,
+                            length,
+                            width,
+                            area,
+                            obstacle,
+                            self.mixed,
+                            SCALE,
+                        )
+                    )
         park_clear = False
         if state == "closed":
             left, bottom, right, top = self.cfg["box"]["park_mm"]
@@ -200,7 +229,7 @@ class Vision:
                 math.floor((left - xmin) * SCALE) : math.ceil((right - xmin) * SCALE),
             ]
             park_clear = cv.countNonZero(park) < 5 * SCALE**2
-        return {
+        result = {
             "pens": pens,
             "unknown": sorted(unknown),
             "box": state,
@@ -208,6 +237,11 @@ class Vision:
             "handle": handle,
             "park_clear": park_clear,
         }
+        if self.mixed is not None:
+            candidates.label(items, pen_rects, self.mixed)
+            result["candidates"] = items
+            result["_annotated"] = candidates.annotate(plane, items, pens, (xmin, ymin), SCALE)
+        return result
 
     def _inspect(self, raw, color):
         _, hull = self._plane(raw)
@@ -234,11 +268,19 @@ class Vision:
         )
         hsv = cv.cvtColor(raw[y : y + h, x : x + w], cv.COLOR_BGR2HSV)
         scores = {k: np.mean(mask(hsv, v) > 0) for k, v in self.cfg["colors"].items()}
+        patch = raw[y : y + h, x : x + w]
+        change = cv.absdiff(patch, blank[y : y + h, x : x + w]).max(axis=2)
+        if isinstance(color, dict):
+            if not candidates.matches(color, color):
+                return False
+            distance = np.linalg.norm(patch / 255 - np.array(color["descriptor"][:3]), axis=2)
+            return bool(
+                np.mean((distance <= 0.17) & (change >= self.cfg.get("contrast", 45))) >= 0.8
+            )
         if color is None:
             # Unknown colours or objects covering the patch also invalidate an empty result.
-            change = cv.absdiff(raw[y : y + h, x : x + w], blank[y : y + h, x : x + w]).max(axis=2)
             return bool(
-                scores
+                (scores or self.mixed is not None)
                 and not any(scores.values())
                 and np.max(change) < self.cfg.get("contrast", 45)
             )
@@ -256,6 +298,7 @@ class Vision:
             return results[0], results[1], captured
 
     async def scan(self):
+        self.annotated_jpeg = None
         a, b, captured = await self._pair(self._analyze)
         require(
             a["pens"].keys() == b["pens"].keys()
@@ -269,8 +312,15 @@ class Vision:
         for k in ("base", "handle"):
             if a[k] is not None:
                 require(math.dist(a[k], b[k]) <= 2, "Moving toolbox marker")
-        for first, second in zip(a["unknown"], b["unknown"]):
-            require(math.dist(first, second) <= 2, "Moving obstacle")
+        if self.mixed is not None:
+            require(
+                candidates.consistent(a["candidates"], b["candidates"]),
+                "Object changed during scan. Recheck layout and lighting.",
+            )
+            self.annotated_jpeg = b.pop("_annotated")
+        else:
+            for first, second in zip(a["unknown"], b["unknown"]):
+                require(math.dist(first, second) <= 2, "Moving obstacle")
         b["park_clear"] = a["park_clear"] and b["park_clear"]
         return dict(b, captured=captured)
 
@@ -320,6 +370,14 @@ class Vision:
         first, second, _ = await self._pair(lambda raw: self._inspect(raw, None))
         return first and second
 
+    async def verify_object(self, candidate):
+        require(
+            self.mixed is not None and candidates.matches(candidate, candidate),
+            "Expected an isolated, valid mixed candidate",
+        )
+        first, second, _ = await self._pair(lambda raw: self._inspect(raw, candidate))
+        return first and second
+
     async def capture_reference(self, path, state=None):
         raw = await self._frame()
         if state:
@@ -343,9 +401,11 @@ async def main():
     parser = argparse.ArgumentParser(description="Scout read-only camera calibration")
     parser.add_argument("station")
     parser.add_argument("--capture", help="Save a new local PNG, never overwrite")
+    parser.add_argument("--annotate", help="Save one new local mixed-scene tagged JPEG")
     parser.add_argument("--state", choices=("open", "closed", "absent"))
     parser.add_argument("--side", action="store_true", help="Capture side calibration image")
     args = parser.parse_args()
+    require(not (args.capture and args.annotate), "Choose either --capture or --annotate")
     station = json.loads(Path(args.station).read_text())
     cfg = station["vision"]
     if args.side:
@@ -364,9 +424,17 @@ async def main():
             await vision.capture_reference(args.capture, args.state)
         else:
             print(json.dumps(await vision.scan(), indent=2))
+            if args.annotate:
+                require(vision.annotated_jpeg, "Enable vision.mixed for tagged JPEG output")
+                await asyncio.to_thread(save_jpeg, args.annotate, vision.annotated_jpeg)
     finally:
         if rua:
             await rua.close()
+
+
+def save_jpeg(path, data):
+    with Path(path).open("xb") as target:
+        target.write(data)
 
 
 if __name__ == "__main__":

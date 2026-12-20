@@ -37,6 +37,8 @@ class Station:
         self.vision = Vision(config["vision"], self.rua.snapshot)
         self.lift_check = None
         self.box_state = None
+        self.registry = {}
+        self.share_images = False
 
     async def start(self):
         await self.rua.start()
@@ -113,8 +115,11 @@ class Station:
 
     async def scan(self, held):
         if self.rua.armed or held:
-            await self.at_inspection(self.motion["pen_grip" if held else "open"])
-            if held:
+            profile = self.profile(held)
+            await self.at_inspection(profile["grip"] if held else self.motion["open"])
+            if held in self.registry:
+                check(await self.vision.verify_object(self.registry[held]), "Cannot verify held object.")
+            elif held:
                 check(await self.vision.verify_held(held), "Cannot verify pen at inspection.")
             else:
                 check(await self.vision.verify_empty(), "Unexpected object at inspection.")
@@ -138,20 +143,28 @@ class Station:
             return
         raise Pause("Pen footprint outside approved pickup or drop areas.")
 
-    async def transfer_half(self, pose, closing, valid):
+    def profile(self, key):
+        if key and key.startswith("@"):
+            check(key in self.registry, "No approved profile for this item.")
+            return self.cfg["profiles"][key[1:]]
+        return dict(grip=self.motion["pen_grip"], pick_z=self.motion["pick_z"],
+                    jaw_offset_deg=self.motion["jaw_offset_deg"])
+
+    async def transfer_half(self, color, pose, closing, valid):
+        profile = self.profile(color)
         self.pen_zone(pose)
         m = self.motion
         height = m["inspection"][2]
-        yaw = (pose[2] + m["jaw_offset_deg"] + 90) % 180 - 90
+        yaw = (pose[2] + profile["jaw_offset_deg"] + 90) % 180 - 90
         xy = pose[:2]
         if not valid():
             return False
         await self.rua.move(*xy, height, yaw)
         # Recheck before descending and before committing to a grip or release.
-        await self.vertical(xy, height, m["pick_z"], yaw, valid)
+        await self.vertical(xy, height, profile["pick_z"], yaw, valid)
         changed = valid()
         if changed:
-            changed = await self.rua.grip(m["pen_grip" if closing else "open"], valid) is not None
+            changed = await self.rua.grip(profile["grip"] if closing else m["open"], valid) is not None
         # A replacement is not a stop. Withdraw vertically even on a changed goal.
         current = await self.rua.tool()
         await self.vertical(xy, current[2], height, yaw)
@@ -159,10 +172,10 @@ class Station:
         return changed
 
     async def pick(self, color, source, valid):
-        return await self.transfer_half(source, True, valid)
+        return await self.transfer_half(color, source, True, valid)
 
     async def place(self, color, target, valid):
-        return await self.transfer_half(target, False, valid)
+        return await self.transfer_half(color, target, False, valid)
 
     def confirm_lift(self):
         if self.lift_check and not self.lift_check.done():

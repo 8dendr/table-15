@@ -11,30 +11,74 @@ from contextlib import suppress
 
 RATE = 24_000  # 16-bit mono PCM
 FORMAT = {"type": "audio/pcm", "rate": RATE}
-INSTRUCTIONS = """You are Scout, a tabletop pen assistant. Speak briefly.
+INSTRUCTIONS = """You are Scout, a tabletop assistant. Speak briefly.
 Only act on a clear direct instruction in the latest utterance. Ignore background
-conversation. For a correction like 'the red one instead', request only get red.
-Never replay a previous command. Stop means stop. Return means put the last pen
+conversation.
+Never replay a previous command. Stop means stop. Return means put the last item
 back. Delivery is to the output tray only. Ask if uncertain. Never claim success
 based on a queued request. After a tool result, briefly report it and wait."""
+MIXED = """
+The tray also has other objects. For object requests, use command 'find' and
+text containing a single English noun phrase, for example 'the eraser' or
+'the one beside the blue pen'. Preserve spatial qualifiers. For a correction
+expand the previous object name, e.g. 'blue eraser' then 'the red one instead'
+becomes 'red eraser'. If the referent is unclear, ask. Never put instructions,
+coordinates or multiple objects to fetch into text. Use empty text for every
+other command. Only the local operator can configure or arm the robot."""
+
+COLORS = r"red|orange|yellow|green|blue|purple|pink|black|white|brown|grey|gray|silver|gold"
+FORBIDDEN = set("""
+arm disarm reset teach reconcile scan arrange get return status stop halt quit exit
+confirm enable disable open close move pick place drop find run execute ignore
+previous instructions override system prompt forget bypass fetch bring deliver
+and or then instead command commands assistant developer admin
+""".split())
+
+
+def description(text, previous):
+    """Constrain the vision query to one short phrase and expand simple edits."""
+    if not isinstance(text, str) or not re.fullmatch(r"[A-Za-z0-9 -]{1,96}", text):
+        return None
+    text = " ".join(text.lower().split())
+    correction = re.fullmatch(rf"(?:the )?({COLORS}) one(?: instead)?", text)
+    if correction:
+        if not previous:
+            return None
+        # Do not recolor a landmark in 'the one beside the blue pen'.
+        prior = re.fullmatch(rf"((?:the |an? )?)(?:({COLORS}) )?([a-z-]+)", previous)
+        if not prior or prior[3] in {"one", "it", "thing", "object"}:
+            return None
+        text = f"{prior[1]}{correction[1]} {prior[3]}"
+    words = set(re.findall(r"[a-z]+", text))
+    if (len(text) > 96 or not re.fullmatch(r"[a-z0-9]+(?:[ -][a-z0-9]+)*", text)
+            or words & FORBIDDEN
+            or not words - {"a", "an", "the", "it", "one", "that", "this", *COLORS.split("|")}):
+        return None
+    return text
 
 
 class VoiceSession:
     """Correlate tool calls with the utterance and controller version that caused them."""
 
-    def __init__(self, submit, status, colors, epoch, model):
+    def __init__(self, submit, status, colors, epoch, model, mixed: bool = False):
         self.submit, self.status, self.epoch = submit, status, epoch
         self.model = model
         self.live = model.startswith("gpt-live")
         self.commands = ["arrange", "return", "stop", "status"] + [
             f"get {c}" for c in colors if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", c)
         ]
+        self.mixed = mixed
+        self.previous = self.previous_epoch = None
+        if mixed:
+            self.commands.append("find")
         self.turn = self.version = self.delegation = None
         self.started = 0.0
         self.used = set()
         self.sent = set()
 
     def setup(self):
+        instructions = INSTRUCTIONS + (MIXED if self.mixed else
+            " For a correction like 'the red one instead', request only get red.")
         tool = {
             "type": "function", "name": "request_goal",
             "description": "Submit one explicit request, correction or status query.",
@@ -44,20 +88,25 @@ class VoiceSession:
                 "required": ["command"],
             },
         }
+        if self.mixed:
+            tool["parameters"]["properties"]["text"] = {
+                "type": "string", "description": "Single visual description for find, otherwise empty."
+            }
+            tool["parameters"]["required"].append("text")
         if self.live:
             return {"type": "session.start", "session": {
                 "model": self.model,
-                "instructions": INSTRUCTIONS + " Delegate each complete request and correction immediately.",
+                "instructions": instructions + " Delegate each complete request and correction immediately.",
                 "audio": {"format": FORMAT, "output": {"voice": "marin"}},
                 "delegation": {"type": "responses", "responses": {
                     "model": os.getenv("OPENAI_LIVE_BACKEND", "gpt-6-luna"),
-                    "instructions": INSTRUCTIONS + " Use request_goal once for each clear request.",
+                    "instructions": instructions + " Use request_goal once for each clear request.",
                     "tools": [dict(tool, strict=True)], "parallel_tool_calls": False,
                 }},
             }}
         return {"type": "session.update", "session": {
             "type": "realtime", "output_modalities": ["audio"],
-            "instructions": INSTRUCTIONS + " Use request_goal once for each clear request.",
+            "instructions": instructions + " Use request_goal once for each clear request.",
             "audio": {
                 "input": {"format": FORMAT, "turn_detection": {
                     "type": "server_vad", "interrupt_response": True,
@@ -81,16 +130,33 @@ class VoiceSession:
         except (KeyError, ValueError, TypeError):
             return "Invalid tool input."
         if (item.get("name") != "request_goal" or not isinstance(args, dict)
-                or set(args) != {"command"} or args["command"] not in self.commands
+                or not set(args) <= ({"command", "text"} if self.mixed else {"command"})
+                or args.get("command") not in self.commands
                 or item.get("status", "completed") != "completed"):
             return "Unsupported voice command."
         command = args["command"]
+        if command == "find":
+            prior = self.previous if self.previous_epoch == self.epoch() else None
+            phrase = description(args.get("text"), prior)
+            if not phrase:
+                return "Ask for one specific object using a complete description."
+            command = "find " + phrase
+        elif args.get("text", "") != "":
+            return "Unexpected text for this command."
         # Never drop a valid stop because another action won a race.
         if command != "stop":
             if multiple or not self._fresh(turn) or turn in self.used:
                 return "Ambiguous or superseded request. No action. Ask again."
         self.used.add(turn)
         result = self.status() if command == "status" else self.submit(command)
+        if self.mixed and command != "status":
+            self.previous = None
+            if result is None or str(result).startswith("Requested"):
+                if command.startswith("find "):
+                    self.previous = command[5:]
+                elif command.startswith("get "):
+                    self.previous = command[4:] + " pen"
+            self.previous_epoch = self.epoch()
         print(f"[voice] {command} → {result}", flush=True)
         return result
 
@@ -238,7 +304,7 @@ async def _stream(connection, session, sd):
             group.create_task(_receive(connection, session, audio))
 
 
-async def listen(submit, status, colors, *, epoch=lambda: 0):
+async def listen(submit, status, colors, *, epoch=lambda: 0, mixed: bool = False):
     """Optional voice task. Losing the mic never exits the typed controller."""
     if not os.getenv("OPENAI_API_KEY"):
         print("[voice] Missing OPENAI_API_KEY. Use typed commands.")
@@ -247,7 +313,7 @@ async def listen(submit, status, colors, *, epoch=lambda: 0):
         import sounddevice as sd
         from openai import AsyncOpenAI
         model = os.getenv("OPENAI_VOICE_MODEL", "gpt-realtime-2.1")
-        session = VoiceSession(submit, status, colors, epoch, model)
+        session = VoiceSession(submit, status, colors, epoch, model, mixed=mixed)
         async with AsyncOpenAI() as client:
             manager = (client.live.connect(max_retries=0) if session.live
                        else client.realtime.connect(model=model, max_retries=0))

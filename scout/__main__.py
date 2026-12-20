@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from .controller import Scout
-from .mock import DEMO, Table
+from .mock import DEMO, Table, MixedTable, mixed_config
 from .store import Memory
 
 
@@ -19,6 +19,16 @@ async def demo(bot):
         await asyncio.wait_for(bot.idle.wait(), 10)
         if bot.latched or bot.message.startswith("Paused"):
             raise RuntimeError(bot.status())
+    if bot.objects:
+        print("> get the one beside the blue pen")
+        bot.submit("get the one beside the blue pen")
+        async with asyncio.timeout(5):
+            while bot.robot.state["held"] != "@eraser":
+                await asyncio.sleep(.005)
+        await request("get the sponge")
+        assert bot.db.get("out") == "@sponge"
+        await request("return")
+        return
     await request("arrange")
     print("> get me the blue pen")
     bot.submit("get me the blue pen")
@@ -45,7 +55,7 @@ async def console(bot, voice):
         async def speak():
             try:
                 from .voice import listen
-                await listen(bot.submit, bot.status, bot.colors, epoch=lambda: bot.version)
+                await listen(bot.submit, bot.status, bot.colors, epoch=lambda: bot.version, mixed=bool(bot.objects))
             except Exception as e:
                 print("Voice unavailable:", type(e).__name__, "— use keyboard.")
         listener = asyncio.create_task(speak())
@@ -74,11 +84,17 @@ async def main():
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--demo", action="store_true", help="scripted, isolated simulation")
     mode.add_argument("--station", type=Path, help="supervised hardware station JSON")
+    mode.add_argument("--mixed", action="store_true", help="interactive simulated objects")
+    mode.add_argument("--mixed-demo", action="store_true", help="scripted simulated objects")
+    cli.add_argument("--share-images", action="store_true", help="allow annotated station images to OpenAI")
     cli.add_argument("--voice", action="store_true")
     args = cli.parse_args()
+    args.demo = args.demo or args.mixed_demo
     if args.demo and args.voice:
         cli.error("use --voice by itself for the interactive table")
     config = json.loads(args.station.read_text()) if args.station else DEMO
+    if args.mixed or args.mixed_demo:
+        config = mixed_config()
     folder = Path("data")
     folder.mkdir(exist_ok=True)
     if not args.demo:
@@ -87,10 +103,11 @@ async def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             cli.error("Another controller is running here. Use only one Scout process.")
-    db = Memory(":memory:" if args.demo else folder / ("station.db" if args.station else "simulation.db"))
+    db = Memory(":memory:" if args.demo else folder / ("station.db" if args.station else "objects.db" if args.mixed else "simulation.db"))
     if args.station:
         from .setup import validate
         robot = validate(config)
+        robot.share_images = args.share_images
         # Never silently transplant a learned layout or pending transfer to another station.
         if db.get("station") not in (None, config):
             cli.error("Station changed. Reconcile with operator and archive old data/station.db first.")
@@ -99,7 +116,7 @@ async def main():
         print("HARDWARE · read only until manually armed")
     else:
         print("SIMULATION · no physical robot")
-        robot = Table(db, .06 if args.demo else .65)
+        robot = (MixedTable if args.mixed or args.mixed_demo else Table)(db, .06 if args.demo else .65)
     bot = Scout(robot, db, config)
     if bot.latched:
         print("STOP latched. Inspect the station. Reconcile interrupted work before reset.")

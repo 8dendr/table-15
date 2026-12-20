@@ -14,6 +14,15 @@ The simulated table starts with red on the operator's left, blue in the middle a
 
 For interactive simulation run `python3 -m scout`. Try `arrange`, `get me the blue pen`, `get me the red one instead`, `return` and `status`. State persists in data/simulation.db. The scripted rehearsal uses a fresh in-memory database every time. The simulation models discrete actions and injected results, without physics.
 
+## Try the mixed-object demo
+
+```sh
+python3 -m scout --mixed-demo
+python3 -m scout --mixed
+```
+
+In the interactive version try `get the one beside the blue pen`, then `get the sponge` and `return`. Both examples simulate the visual match. The physical implementation uses OpenCV to label and measure unfamiliar props, then asks GPT vision to select an image tag. Objects need a calibrated grip profile and an operator-confirmed appearance before pickup. Scout never uses model-generated motion coordinates. [Mixed object setup and approval](docs/candidates.md) · [Image sharing](docs/identify.md)
+
 ## Talk to Scout
 
 Use Python 3.14 on Apple Silicon macOS or supported Linux. In the repo folder:
@@ -42,6 +51,12 @@ For OpenAI Realtime, use `python -m scout --voice`. Both commands control the si
 5. Have the operator position and enable the arm in the viewer at the calibrated inspection pose, then give Scout sole control. Type `arm` at the console to authorize the local worker. Check `scan` then start with one supervised request.
 
 **Keep the station stop and physical cutoff accessible.** Type `stop` to latch a software stop. Speech or closing a window cannot guarantee a stop. A disconnected client may leave a running job or powered arm. For danger use the venue emergency procedure. Power removal can drop the arm. Follow the [hardware operating guide](https://github.com/Hebbian-Robotics/rua/blob/main/docs/so101-manual-control.md) for support and shutdown.
+
+For supervised voice and GPT vision after [object setup](docs/candidates.md), enable `vision.mixed`, then opt into both audio and image sharing:
+
+```sh
+OPENAI_VOICE_MODEL=gpt-live-1.2 python -m scout --station local/station.json --voice --share-images
+```
 
 ## Controls and memory
 

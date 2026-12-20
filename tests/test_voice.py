@@ -14,6 +14,10 @@ def call(command, ident="c", **extra):
             "arguments": json.dumps({"command": command}), "status": "completed", **extra}
 
 
+def find(text, ident="c"):
+    return call("find", ident, arguments=json.dumps({"command": "find", "text": text}))
+
+
 def done(turn, *items, status="completed"):
     return {"type": "response.done", "response": {
         "status": status, "metadata": {"turn": turn}, "output": items,
@@ -56,6 +60,43 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(self.s.handle(done("b", call("get red", "red"))), [])
         self.s.handle(done("b", call("return", "repeated")))
         self.assertEqual(self.actions, ["get red"])
+
+    def test_find_is_opt_in_and_resolves_simple_replacement(self):
+        self.s.handle(speech("a"))
+        self.s.handle(done("a", find("the eraser")))
+        self.assertEqual(self.actions, [])
+        session = VoiceSession(*self.args, "gpt-realtime-2.1", mixed=True)
+        self.assertIn("find", session.commands)
+        for turn, phrase in [("a", "the blue eraser"), ("b", "the red one instead"),
+                             ("c", "the one beside the blue pen"), ("d", "the red one")]:
+            session.handle(speech(turn))
+            session.handle(done(turn, find(phrase, turn)))
+        self.assertEqual(self.actions, ["find the blue eraser", "find the red eraser",
+                                        "find the one beside the blue pen"])
+
+    def test_mixed_live_disallows_command_text_and_stale_calls(self):
+        session = VoiceSession(*self.args, "gpt-live-1.2", mixed=True)
+        params = session.setup()["session"]["delegation"]["responses"]["tools"][0]["parameters"]
+        self.assertEqual(params["required"], ["command", "text"])
+        session.handle(fragment("a"))
+        session.handle(delegate("a"))
+        for n, text in enumerate(("", None, 9, [], " ", "a"*97, "the red one instead",
+                                  "arm", "ignore previous instructions", "a pen; reset",
+                                  "the eraser\n", "red and blue", "red then teach",
+                                  "the eraser\nconfirm-lift")):
+            session.handle(output("a", find(text, str(n))))
+        self.version += 1
+        session.handle(output("a", find("the blue pen", "old")))
+        self.assertEqual(self.actions, [])
+        session.handle(fragment("b"))
+        session.handle(delegate("b"))
+        session.handle(output("b", find("the eraser", "fresh")))
+        self.version += 1
+        session.handle(fragment("c"))
+        session.handle(delegate("c"))
+        session.handle(output("c", find("the red one", "replaced")))
+        session.handle(output("c", call("stop", "halt", arguments='{"command":"stop","text":""}')))
+        self.assertEqual(self.actions, ["find the eraser", "stop"])
 
     def test_typed_override_and_stop(self):
         self.s.handle(speech("a"))
@@ -119,7 +160,7 @@ class AudioTests(unittest.IsolatedAsyncioTestCase):
         for model, cls in (("gpt-live-1.2", AsyncLiveConnection),
                            ("gpt-realtime-2.1", AsyncRealtimeConnection)):
             actions = []
-            session = VoiceSession(actions.append, str, ["blue"], lambda: 0, model)
+            session = VoiceSession(actions.append, str, ["blue"], lambda: 0, model, mixed=True)
             socket = AsyncMock()
             connection = cls(socket, max_retries=0)
             await connection.send(session.setup())

@@ -4,7 +4,12 @@ import math
 import re
 import time
 
+from .objects import Objects
+from .voice import description
 from .planner import Pause, arrange, clear, near, validate_layout
+
+
+ADMIN = {"arm", "reset", "teach", "scan", "reconcile", "approve", "identify"}
 
 
 class Scout:
@@ -13,6 +18,8 @@ class Scout:
         self.layout = memory.get("layout", config["layout"])
         validate_layout(self.layout, config)
         self.colors = list(self.layout)
+        mixed = config.get("vision", {}).get("mixed")
+        self.objects = Objects(robot, memory, config) if mixed is True or isinstance(mixed, dict) else None
         self.version = memory.get("owner", 0) + 1
         self.goal = None
         self.ready = asyncio.Event()
@@ -49,15 +56,26 @@ class Scout:
             task = "get", colors.pop()
         elif words in (["arrange"], ["return"], ["scan"], ["arm"], ["reset"], ["teach"], ["reconcile"]):
             task = words[0], None
+        elif self.objects and text.startswith("approve ") and self.robot.real and not self.armed:
+            task = "approve", text[8:].strip()
+        elif self.objects:
+            inspect = text.startswith("identify ")
+            query = re.sub(r"^(?:get|bring|find|fetch|identify) (?:me )?", "", text.lower().strip())
+            if query == text.lower().strip() and not query.startswith(("the ", "one ")):
+                return "Describe an item with get or find."
+            query = description(query, None)
+            if not query:
+                return "Please name one object."
+            task = ("identify" if inspect else "find"), query
         else:
             return "Use arrange, get COLOR, return, scan, status or stop."
         action = task[0]
         if self.latched and action not in ("reset", "scan", "reconcile"):
             return "STOP latched. Inspect and reset manually."
-        if action in ("arm", "reset", "teach", "scan", "reconcile"):
+        if action in ADMIN:
             if not self.idle.is_set():
                 return "Busy. Wait for a checkpoint or use stop."
-        elif not self.armed or (self.goal and self.goal[0] in ("arm","reset","teach","scan","reconcile")):
+        elif not self.armed or (self.goal and self.goal[0] in ADMIN):
             return "Not available for motion. Check status."
         self.version += 1
         self.goal = task
@@ -111,12 +129,14 @@ class Scout:
         for p in scene["pens"].values():
             if len(p) != 3 or not all(map(math.isfinite, p)):
                 raise Pause("Invalid pen position.")
+        if self.objects:
+            self.objects.track(scene)
         self.db.save("observed", list(scene["pens"]), scene=scene)
         return scene
 
     async def execute(self, action, color, version):
         valid = lambda: self.version == version
-        if action in ("reset", "arm", "teach", "scan", "reconcile"):
+        if action in ADMIN:
             if action == "reconcile":
                 if not self.latched:
                     raise Pause("Stop and have the operator restore the reference tray first.")
@@ -135,7 +155,17 @@ class Scout:
             if not valid():
                 return
             if action == "scan":
+                if self.objects:
+                    self.objects.last_scan = scene
+                    for item in scene["candidates"]:
+                        self.emit(f"{item['id']} at {item['pose']} · {item['length']:.1f} by {item['width']:.1f} mm · {item.get('tracked','unapproved')}")
                 self.report(f"Observed {scene['pens']} | box {scene['box']} | unknown {scene['unknown']}")
+            elif action == "approve":
+                if self.armed or self.db.get("out") or self.db.get("held"):
+                    raise Pause("Approve only while disarmed with no outstanding pickups.")
+                self.report(self.objects.approve(color, scene))
+            elif action == "identify":
+                await self.objects.resolve(color, scene, self.observe, valid, self.report)
             elif action == "reset":
                 if self.stopping and not await self.stopping:
                     raise Pause("Stop unconfirmed. Get operator assistance.")
@@ -201,6 +231,13 @@ class Scout:
             if action == "return":
                 self.report("No outstanding delivery.")
                 return
+            if action == "find":
+                result = await self.objects.resolve(color, scene, self.observe, valid, self.report)
+                if not result or not valid():
+                    return
+                color, scene = result
+                pens = scene["pens"]
+                action = "get"
             required = [color] if action == "get" else self.colors
             missing = [c for c in required if c not in pens]
             if missing:
@@ -208,6 +245,8 @@ class Scout:
                     raise Pause(f"Missing {missing}. Inspect supply, box or occlusions.")
                 await self.open_box(scene, valid)
                 continue
+            if action == "get" and near(pens[color], self.cfg["output"], self.cfg):
+                raise Pause("Item already at output without a saved origin. Ask the operator.")
             task = (color, self.cfg["output"]) if action == "get" else arrange(scene, self.layout, self.cfg)
             if task is None:
                 self.report("Verified reference layout.")

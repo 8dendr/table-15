@@ -28,7 +28,15 @@ Both modes require API access to the selected models and incur charges. Use the 
 3. Ask “What's the status?” Then say “Put it back.”
 4. Try “Stop” on the mock arm. Test the local typed stop and confirm the operator recovery procedure.
 
-Only `arrange`, `get <configured color>`, `return`, `status` and `stop` are accepted through voice. Arming, teaching and resetting require the local operator. A spoken acknowledgment confirms a request. Check the controller for verified physical state.
+The default commands are `arrange`, `get <configured color>`, `return`, `status` and `stop`. Arming, teaching and resetting require the local operator. A spoken acknowledgment confirms a request. Check the controller for verified physical state.
+
+### Mixed objects
+
+Run `python -m scout --mixed --voice` for interactive simulation, or `python -m scout --mixed-demo` for the scripted rehearsal. For a calibrated station, configure `vision.mixed` and review image sharing with the operator before adding `--share-images` to the station command. Use a tabletop-only camera view and get consent before transmitting images.
+
+When the controller enables mixed mode, the voice model can also submit `find` with a single English object description. Try “Get me the eraser” or “Get me the one beside the blue pen.” The listener sends the description to the same controller as a typed `find the eraser`. The camera and grasp checks still apply.
+
+After “Get me the blue eraser,” say “The red one instead.” The model should send the complete description “red eraser.” The listener can also expand simple color corrections locally from the last accepted voice request in this session. If the object was identified by a landmark, repeat the full description to avoid changing the landmark’s color. Use one short phrase of up to 96 English letters, digits, spaces and hyphens. The listener rejects command words and extra fields.
 
 ## 3. On site
 
