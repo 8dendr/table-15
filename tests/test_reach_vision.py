@@ -37,3 +37,27 @@ class WristTests(unittest.TestCase):
     def test_goal(self):
         self.assertIn(("yellow", 1), single_transfer(["blue", "red", "yellow"], list(COLORS)))
         self.assertEqual(single_transfer(list(COLORS), list(COLORS)), [])
+
+@unittest.skipIf(cv is None, "Install requirements-vision.txt")
+class CloseViewTests(unittest.TestCase):
+    def test_adjacent_edge_and_surroundings(self):
+        from scout.reach.vision import yellow_next_to_red
+        hsv = np.zeros((240, 320, 3), np.uint8)
+        hsv[:195, 180:209] = [177, 180, 125]
+        hsv[:195, 209:214] = [10, 122, 119]
+        hsv[:195, 214:240] = [19, 107, 176]
+        hsv[30:85, 85:122] = [10, 122, 119]
+        result = yellow_next_to_red(hsv)
+        self.assertTrue(result[53, 211])
+        self.assertTrue(result[53, 224])
+        self.assertFalse(result[:, :209].any())
+        self.assertFalse(result[:, 240:].any())
+        hsv[:195, 180:209] = 0
+        self.assertFalse(yellow_next_to_red(hsv).any())
+
+    def test_wide_or_unpaired_warm_object(self):
+        from scout.reach.vision import yellow_next_to_red
+        hsv = np.zeros((240, 320, 3), np.uint8)
+        hsv[:195, 170:200] = [177, 180, 125]
+        hsv[:195, 201:290] = [18, 110, 168]
+        self.assertFalse(yellow_next_to_red(hsv).any())
