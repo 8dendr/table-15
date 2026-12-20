@@ -1,0 +1,258 @@
+"""One worker owns the arm. Voice and keyboard only update a versioned goal."""
+import asyncio
+import math
+import re
+import time
+
+from .planner import Pause, arrange, clear, near, validate_layout
+
+
+class Scout:
+    def __init__(self, robot, memory, config, emit=print):
+        self.robot, self.db, self.cfg, self.emit = robot, memory, config, emit
+        self.layout = memory.get("layout", config["layout"])
+        validate_layout(self.layout, config)
+        self.colors = list(self.layout)
+        self.version = 0
+        self.goal = None
+        self.ready = asyncio.Event()
+        self.idle = asyncio.Event()
+        self.idle.set()
+        self.stopping = None
+        self.latched = memory.get("latched", False) or bool(memory.get("pending"))
+        self.armed = not robot.real and not self.latched
+        self.message = "Idle. Request a scan."
+        self.key = config["setup"] + "/" + config.get("box", {}).get("id", "none")
+        self.active = False
+
+    def report(self, message):
+        self.message = message
+        self.emit(message)
+
+    def status(self):
+        return (f"{'STOPPED' if self.latched else 'armed' if self.armed else 'read only'}"
+                f" | {self.message} | last held: {self.db.get('held')} | "
+                f"delivered: {self.db.get('out')}")
+
+    def submit(self, text):
+        words = re.findall("[a-z]+", text.lower())
+        if "stop" in words or "halt" in words:
+            self.stop()
+            return "STOP latched. Check the arm and physical cutoff."
+        if "status" in words:
+            return self.status()
+        colors = set(words).intersection(self.colors)
+        if len(colors) == 1 and set(words).issubset(set(self.colors) | {
+                "please","can","you","get","me","the","pen","one","instead","bring","a","fetch","actually"}):
+            task = "get", colors.pop()
+        elif words in (["arrange"], ["return"], ["scan"], ["arm"], ["reset"], ["teach"]):
+            task = words[0], None
+        else:
+            return "Use arrange, get COLOR, return, scan, status or stop."
+        action = task[0]
+        if self.latched and action not in ("reset", "scan"):
+            return "STOP latched. Inspect and reset manually."
+        if action in ("arm", "reset", "teach", "scan"):
+            if not self.idle.is_set():
+                return "Busy. Wait for a checkpoint or use stop."
+        elif not self.armed or (self.goal and self.goal[0] in ("arm","reset","teach","scan")):
+            return "Not available for motion. Check status."
+        self.version += 1
+        self.goal = task
+        self.idle.clear()
+        self.db.save("intent", f"{self.version} {task}")
+        self.ready.set()
+        return f"Requested {action} {task[1] or ''}".strip()
+
+    def stop(self):
+        self.version += 1
+        self.latched, self.armed, self.goal = True, False, None
+        if not self.stopping or self.stopping.done():
+            self.stopping = asyncio.create_task(self._stop())
+        self.db.save("stop", "latched", latched=True)
+        self.ready.set()
+
+    async def _stop(self):
+        try:
+            await self.robot.stop()
+            return True
+        except Exception:
+            self.report("STOP not confirmed! Use the physical cutoff and get the operator.")
+            return False
+
+    async def run(self):
+        while True:
+            await self.ready.wait()
+            self.ready.clear()
+            version = self.version
+            try:
+                if self.goal:
+                    await self.execute(*self.goal, version)
+            except Exception as exc:
+                note = str(exc) if isinstance(exc, Pause) else type(exc).__name__ + " (inspect station)"
+                if self.db.get("pending") or not isinstance(exc, Pause):
+                    self.stop()
+                self.db.save("pause", note)
+                self.report("Paused: " + note)
+            finally:
+                if self.stopping and not self.stopping.done():
+                    await self.stopping
+                if self.version == version or not self.goal:
+                    self.goal = None
+                    self.idle.set()
+
+    async def observe(self):
+        scene = await self.robot.scan(self.db.get("held"))
+        if not 0 <= time.time() - scene["captured"] <= self.cfg.get("max_age_s", 5):
+            raise Pause("Stale observation.")
+        for p in scene["pens"].values():
+            if len(p) != 3 or not all(map(math.isfinite, p)):
+                raise Pause("Invalid pen position.")
+        self.db.save("observed", list(scene["pens"]), scene=scene)
+        return scene
+
+    async def execute(self, action, color, version):
+        valid = lambda: self.version == version
+        if action in ("reset", "arm", "teach", "scan"):
+            scene = await self.observe()
+            if not valid():
+                return
+            if action == "scan":
+                self.report(f"Observed {scene['pens']} | box {scene['box']} | unknown {scene['unknown']}")
+            elif action == "reset":
+                if self.stopping and not await self.stopping:
+                    raise Pause("Stop unconfirmed. Get operator assistance.")
+                if scene["held"] or self.db.get("held") or self.db.get("pending"):
+                    raise Pause("Reconcile interrupted transfer manually before reset.")
+                self.latched = False
+                self.armed = not self.robot.real
+                self.db.save("reset", "operator", latched=False)
+                self.report("Reset. Check station before arming.")
+            elif action == "arm":
+                if self.db.get("pending") or scene["held"] != self.db.get("held"):
+                    raise Pause("Reconcile gripper first.")
+                await self.robot.arm()
+                if valid():
+                    self.armed = True
+                    self.report("Supervised control armed. No task running.")
+            else:
+                if scene["held"] or scene["unknown"] or self.db.get("out"):
+                    raise Pause("Teach only on a clear reference tray with an empty gripper.")
+                layout = {c: scene["pens"].get(c) for c in self.colors}
+                if not all(layout.values()):
+                    raise Pause("All pens must be visible.")
+                validate_layout(layout, self.cfg)
+                if self.robot.real:
+                    self.robot.validate_reference(layout)
+                self.db.save("taught", layout, layout=layout)
+                self.layout = layout
+                self.report(f"Saved reference {layout}")
+            return
+
+        for _ in range(6 * len(self.colors) + 8):
+            if not valid():
+                return
+            scene = await self.observe()
+            if not valid():
+                return
+            held, out = self.db.get("held"), self.db.get("out")
+            pens = scene["pens"]
+            if scene["held"] != held or held in pens:
+                raise Pause("Gripper state disagrees with memory. Inspect before continuing.")
+            if held:
+                origin = self.db.get("origin")
+                target = self.db.get("target") if self.db.get("owner") == version else origin
+                if action == "get" and color == held:
+                    target = self.cfg["output"]
+                await self.place(held, target, scene, valid)
+                continue
+            if out:
+                if out not in pens or not near(pens[out], self.cfg["output"], self.cfg):
+                    raise Pause(f"Cannot verify {out} at output. Restore it before return.")
+                if action == "get" and out == color:
+                    self.report(f"Verified {color} at output.")
+                    return
+                await self.pick(out, self.db.get("return_slot"), scene, version, valid,
+                                origin=self.db.get("return_slot"))
+                continue
+            if action == "return":
+                self.report("No outstanding delivery.")
+                return
+            required = [color] if action == "get" else self.colors
+            missing = [c for c in required if c not in pens]
+            if missing:
+                if scene["box"] != "closed":
+                    raise Pause(f"Missing {missing}. Inspect supply, box or occlusions.")
+                await self.open_box(scene, valid)
+                continue
+            task = (color, self.cfg["output"]) if action == "get" else arrange(scene, self.layout, self.cfg)
+            if task is None:
+                self.report("Verified reference layout.")
+                return
+            await self.pick(*task, scene, version, valid)
+        raise Pause("No convergence. Check the tray.")
+
+    async def pick(self, color, target, scene, version, valid, origin=None):
+        source = scene["pens"][color]
+        if not clear(source, scene, self.cfg, color) or not clear(target, scene, self.cfg, color):
+            raise Pause(f"Blocked pickup or destination for {color}.")
+        self.report(f"Picking {color} from {source}")
+        self.db.save("pick", color, pending=["pick", color], origin=origin or source, target=target)
+        taken = await self.robot.pick(color, source, valid)
+        if taken:
+            self.db.save("lift", color, held=color, owner=version, out=None)
+        check = await self.observe()
+        if taken and (check["held"] != color or color in check["pens"]):
+            raise Pause("Cannot confirm grip.")
+        if not taken and (check["held"] or color not in check["pens"]):
+            raise Pause("Aborted pick needs inspection.")
+        self.db.save("grip checked", color, pending=None)
+        if taken:
+            self.report(f"Holding {color}")
+
+    async def place(self, color, target, scene, valid):
+        if not clear(target, scene, self.cfg):
+            raise Pause(f"Blocked return or destination for {color}. Keep the arm supervised.")
+        self.report(f"Placing {color} at {target}")
+        self.db.save("place", color, pending=["place", color])
+        released = await self.robot.place(color, target, valid)
+        if not released:
+            self.db.save("reroute", color, pending=None)
+            return
+        self.db.save("release", color, held=None)
+        after = await self.observe()
+        if (after["held"] or color not in after["pens"] or
+                not near(after["pens"][color], target, self.cfg)):
+            raise Pause("Release unverified. Inspect destination.")
+        delivery = target == self.cfg["output"]
+        self.db.save("verified", f"{color} {target}", pending=None, out=color if delivery else None,
+                     return_slot=self.db.get("origin") if delivery else None)
+        self.report(f"Verified {color} at {target}")
+
+    async def open_box(self, scene, valid):
+        box = self.cfg.get("box")
+        skill = self.db.get("skill")
+        def matches(a, b):
+            return a and b and math.dist(a, b) <= box["tolerance_mm"]
+        if not box or not matches(scene["base"], box["base"]):
+            self.db.save("invalidated", self.key, skill=None)
+            raise Pause("Toolbox unavailable or shifted.")
+        options = [p for p in box["primitives"] if p["name"] == "vertical-lift"
+                   and matches(scene["handle"], p["handle"])]
+        if len(options) != 1 or (skill and skill != [self.key, options[0]]):
+            self.db.save("invalidated", self.key, skill=None)
+            raise Pause("Check approved handle geometry.")
+        primitive = options[0]
+        mode = "reuse" if skill else "discover"
+        self.report(f"Box {mode}: vertical lift, verify and park")
+        self.db.save(mode, self.key, skill=None, pending=["lid", self.key])
+        opened = await self.robot.open_box(primitive, valid)
+        if not opened:
+            self.db.save("aborted", "lid", pending=None)
+            return
+        after = await self.observe()
+        visible = set(after["pens"]) - set(scene["pens"])
+        if (after["held"] or after["box"] != "open" or not matches(after["base"], scene["base"])
+                or not matches(after["handle"], box["park"]) or not visible):
+            raise Pause("Lid park, fixed base or newly visible contents unverified.")
+        self.db.save("skill verified", self.key, pending=None, skill=[self.key, primitive])
