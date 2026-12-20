@@ -1,0 +1,3 @@
+-r requirements-rua.txt
+-r requirements-voice.txt
+-r requirements-vision.txt

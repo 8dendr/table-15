@@ -1,0 +1,2 @@
+# Use CPython 3.14 or 3.15 on Apple Silicon or supported Linux.
+hebbian-rua==0.3.0

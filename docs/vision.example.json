@@ -1,0 +1,44 @@
+{
+  "source": "rua",
+  "camera": "REPLACE_WITH_OVERHEAD_NAME",
+  "image_px": [800, 640],
+  "timeout_s": 2.0,
+  "workspace_mm": [110, -115, 390, 115],
+  "markers": [
+    [40, 560, 100, -125],
+    [640, 560, 400, -125],
+    [640, 60, 400, 125],
+    [40, 60, 100, 125],
+    [340, 60, 250, 125]
+  ],
+  "marker_hsv": [[[21, 130, 130], [37, 255, 255]]],
+  "inspection_px": [685, 315, 26, 8],
+  "references": {
+    "closed": "local/empty-closed.png",
+    "open": "local/empty-open.png",
+    "absent": "local/empty.png"
+  },
+  "length_mm": [98, 116],
+  "width_mm": [8, 15],
+  "contrast": 45,
+  "colors": {
+    "blue": [[[100, 115, 75], [135, 255, 255]]],
+    "red": [[[0, 125, 85], [9, 255, 255]], [[170, 125, 85], [179, 255, 255]]],
+    "black": [[[0, 0, 0], [179, 255, 55]]]
+  },
+  "box": {
+    "base": [369, -93],
+    "base_hsv": [[[45, 125, 75], [77, 255, 255]]],
+    "closed": [328, -65],
+    "open": [328, 69],
+    "park_mm": [267, 34, 388, 105],
+    "lid_hsv": [[[139, 120, 85], [165, 255, 255]]],
+    "inside": [363, -37],
+    "inside_hsv": [[[82, 125, 85], [99, 255, 255]]],
+    "lift": {
+      "source": "usb", "camera": 1,
+      "image_px": [640, 480],
+      "base_px": [401, 350], "seated_px": [320, 300], "raised_px": [320, 235]
+    }
+  }
+}

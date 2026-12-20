@@ -1,0 +1,10 @@
+{
+  "rua": {
+    "robot_id": "REPLACE_WITH_CLOUD_ROBOT_UUID",
+    "arm_name": "arm",
+    "bounds_mm": [[null, null], [null, null], [null, null]],
+    "required_cameras": ["REPLACE_WITH_CAMERA_NAME"],
+    "record_session": false,
+    "max_speed_deg_s": 10
+  }
+}
