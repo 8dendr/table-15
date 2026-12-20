@@ -134,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
             file = self.server.files[path]
             body = file.read_bytes()
             mime = {".js": "text/javascript", ".html": "text/html", ".css": "text/css",
-                    ".jpg": "image/jpeg"}.get(file.suffix.lower(), "application/octet-stream")
+                    ".jpg": "image/jpeg", ".json": "application/json"}.get(file.suffix.lower(), "application/octet-stream")
         else:
             return self.send_error(404)
         self.send_response(200)
@@ -159,19 +159,23 @@ def main():
     cli.add_argument("--live", action="store_true", help="Read state from RUA_ROBOT UUID")
     cli.add_argument("--still", type=Path, help="Local D435 JPG inspection image, never uploaded")
     cli.add_argument("--hands", action="store_true", help="Show 2D landmarks from the built-in Mac camera")
+    cli.add_argument("--sort", type=Path, help="Read a local scene.json and cropped scene.jpg")
     args = cli.parse_args()
     try:
         robot = str(uuid.UUID(os.environ["RUA_ROBOT"])) if args.live else None
     except (KeyError, ValueError):
         cli.error("Set RUA_ROBOT to the assigned UUID for --live or omit --live for replay.")
     files = {"/": BASE / "web/index.html"}
-    for f in ("style.css", "app.js", "motion.js", "scene.js"):
+    for f in ("style.css", "app.js", "motion.js", "scene.js", "sorting.js"):
         files["/" + f] = BASE / "web" / f
     for f in ("three.core.js", "three.module.js", "STLLoader.js", "OrbitControls.js"):
         files["/vendor/" + f] = BASE / "vendor" / f
     for f in CHECKSUMS:
         if f.endswith(".stl"):
             files["/model/" + f] = BASE / "model" / f
+    if args.sort:
+        files["/api/scene.json"] = args.sort / "scene.json"
+        files["/api/scene.jpg"] = args.sort / "scene.jpg"
     if args.still:
         if args.still.suffix.lower() != ".jpg" or args.still.read_bytes()[:2] != b"\xff\xd8":
             cli.error("Provide a JPEG inspection still")
@@ -185,7 +189,7 @@ def main():
     metrics = json.loads((BASE / "vision/estimate/provisional.json").read_text())
     server.rig = json.dumps(dict(**parse_model(), profile=PROFILE, samples=WALK, check=CHECK,
                                  median=metrics["holdout_nearest_surface"]["median_mm"], hands=args.hands,
-                                 live=args.live, still=bool(args.still))).encode()
+                                 live=args.live, still=bool(args.still), sorting=bool(args.sort))).encode()
     server.hands = None
     if args.hands:
         from hands import Hands

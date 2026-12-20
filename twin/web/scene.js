@@ -120,7 +120,7 @@ export async function createView(el, rig) {
   new ResizeObserver(resize).observe(el)
   resize()
   return {
-    home, wide, set,
+    home, wide, set, scene, tool, controls, camera, robot:links.base_link,
     grid(){grid.visible=!grid.visible;dirty=true;return grid.visible},
     axes(){tcp.visible=pin.visible=!tcp.visible;dirty=true;return tcp.visible},
     draw(changed) {

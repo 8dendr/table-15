@@ -11,7 +11,7 @@
 <body>
 <header>
   <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 26H26M10 25L5 12L18 5L27 14L22 19" stroke="#ff853a" stroke-width="4"/><circle cx="6" cy="12" r="4" fill="#15191B" stroke="#ff853a" stroke-width="3"/><path d="M18 16L24 22" stroke="#ff853a" stroke-width="3"/></svg>Scout<span> / </span><b>Table 15</b></div>
-  <nav aria-label="Feed"><button id="live">Live</button><button id="replay">Replay</button><button id="study">Joint sweep</button></nav>
+  <nav aria-label="Feed"><button id="live">Live</button><button id="projected" hidden>Projected</button><button id="goals" hidden>Goals</button><button id="replay">Replay</button><button id="study">Joint sweep</button></nav>
   <div class="safe"><span aria-hidden="true">◉</span> Read only</div>
 </header>
 <main>
@@ -27,6 +27,7 @@
       <div id="hand" hidden><div class="pair"><b>Mac webcam</b><span>2D</span></div>
       <canvas id="skeleton" width="384" height="216" aria-label="2D hand landmarks"></canvas>
       <div id="tracking">Starting…</div></div>
+      <div id="viewKey" hidden><span class="pathKey"></span><span id="pathText">Projected path</span><span class="zoneKey"></span>Goal slots</div>
       <div id="wait">Building the kinematic chain…</div>
       <div class="info"><strong>Tool center</strong><span id="tcp"></span><span class="unit">mm</span></div>
       <span class="hint">Drag to orbit &nbsp; · &nbsp; Scroll to zoom</span>
@@ -41,6 +42,18 @@
     </div>
   </section>
   <aside>
+    <div id="paneTabs" hidden><button id="itemsTab" aria-pressed="true">Objects</button><button id="jointsTab" aria-pressed="false">Joints</button></div>
+    <section id="itemsPane" hidden>
+      <div class="pair"><span class="tag">TABLE 15 &nbsp; / &nbsp; COLOR SORT</span><span id="senseState">Waiting</span></div>
+      <h2 id="taskName">Sort by barrel color</h2>
+      <div id="taskNote"></div>
+      <div id="photoPanel"><img id="tablePhoto" alt="RealSense tabletop crop with color samples"><span>D435 · RGB</span></div>
+      <div class="pair inv"><b>Inventory</b><span id="itemCount"></span></div>
+      <div id="inventory"></div>
+      <div id="focusItem"><div class="pair"><b id="objectName"></b><span id="objectState"></span></div><p id="target"></p><p id="survey"></p></div>
+      <div class="pair supervisor"><span>Astra · ChatGPT</span><span>Local vision loop</span></div>
+    </section>
+    <section id="jointPane">
     <div class="pair"><h2>Joints</h2><span id="rangeTag" class="tag">CONFIGURED °</span></div>
     <div id="joints"></div>
     <div class="legend"><div><i></i>23 recorded poses</div><span id="opening"></span></div>
@@ -49,6 +62,7 @@
       <p id="cameraNote">Camera alignment requires an independent survey.</p>
       <div id="note">No motion commands. The range shown comes from the Table 15 robot profile.</div>
     </div>
+    </section>
   </aside>
 </main>
 <dialog id="modal"><div class="pair"><h2>RealSense D435</h2><button id="close">Close ✕</button></div><img id="photo" alt="Captured RealSense infrared view and projected arm contour"><p>Static inspection frame. The alignment estimate applies only to the original camera position. No live collision detection.</p></dialog>

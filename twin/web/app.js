@@ -1,3 +1,4 @@
+import { createSorting } from './sorting.js'
 import { createView } from './scene.js'
 import { angles, clamp, deg, replay, sweep } from './motion.js'
 
@@ -30,6 +31,14 @@ async function main() {
   const view = await createView($('view'),rig)
   $('wait').hidden=true
   let mode, playing=false, progress=0, speed=1, q=ref, changed=true, custom=null
+  let sort
+  if(rig.sorting){
+    $('projected').hidden=$('goals').hidden=false
+    $('projected').disabled=$('goals').disabled=true
+    tabs.push('projected','goals')
+    sort=createSorting(view,limits,()=>{changed=true})
+  }
+  const staticMode=()=>['live','goals'].includes(mode)
   const rows=names.map((name,i)=>{
     const row=document.createElement('div')
     row.className='joint'
@@ -72,43 +81,58 @@ async function main() {
     custom=null
     play(false)
     tabs.forEach(id=>$(id).setAttribute('aria-pressed',id===mode))
-    $('monitor').hidden=mode!=='live'
-    $('player').hidden=mode==='live'
+    $('monitor').hidden=!staticMode()
+    $('view').querySelector('.info').hidden=mode==='goals'
+    $('axes').disabled=mode==='goals'
+    $('player').hidden=staticMode()
     recording.hidden=mode!=='replay'
     $('note').textContent=({
       live:'State only. Drag a joint to switch to a local simulation.',
+      projected:'Projected joint path from the first pickup. Timing is illustrative.',
+      goals:'Goal positions are layout estimates. The arm is hidden in this view.',
       replay:'Recorded joint samples with interpolated motion. Playback timing is illustrative.',
       study:'Simulation only. The shoulder and elbow sweeps intersect the table. Drag one joint at a time.'
     })[mode]
     rows.forEach(({row})=>row.classList.remove('active'))
     view.wide(mode==='study')
-    if(mode==='live') {
+    sort?.select(mode)
+    if(mode==='goals'){
+      status('Goal layout · estimates')
+      $('feed').textContent='Planned color groups'
+      $('error').textContent='Layout only'
+    }else if(mode==='live') {
       status('Waiting for RUA')
       $('feed').textContent='Reading arm state…'
       $('error').textContent=''
       q=ref
       latest=0
       lastStamp=''
-    } else updateTimeline()
+    } else {
+      updateTimeline()
+      if(mode==='projected')play(true)
+    }
     changed=true
   }
   function showPlayer(index) {
     const sweepMode=mode==='study'
-    const label=sweepMode?names[index]:rig[recording.value][index].label
-    const total=sweepMode?6:recordings[recording.value].length
+    const projecting=mode==='projected'
+    const label=projecting?sort.frames[index].label:sweepMode?names[index]:rig[recording.value][index].label
+    const total=projecting?sort.frames.length:sweepMode?6:recordings[recording.value].length
     $('caption').textContent=label
     $('pos').textContent=String(index+1).padStart(2,'0')+' / '+total
     $('scrub').value=Math.round(10000*progress)
     const w=percent(progress)
     $('scrub').style.setProperty('--track','linear-gradient(to right,#ff873c '+w+',#445054 '+w+')')
     rows.forEach(({row},i)=>row.classList.toggle('active',sweepMode && index===i))
-    if(!sweepMode) status('Recorded poses · interpolated')
+    if(projecting)status('Projected · simulation only')
+    else if(!sweepMode) status('Recorded poses · interpolated')
     else if(tableCrossing(index,q)) status('Model intersects table','warn')
     else status('Local simulation · '+(custom===null?'6 axes':'manual'))
   }
   function updateTimeline() {
     custom=null
-    const pose=mode==='study'?sweep(ref,limits,progress):replay(recordings[recording.value],progress)
+    if(mode==='projected')sort.stage(progress)
+    const pose=mode==='projected'?replay(sort.poses,progress):mode==='study'?sweep(ref,limits,progress):replay(recordings[recording.value],progress)
     q=pose.q
     showPlayer(pose.index)
     changed=true
@@ -153,7 +177,7 @@ async function main() {
     $('error').textContent='Waiting for RUA'
   }
   function togglePlay() {
-    if(mode==='live') return
+    if(staticMode()) return
     if(!playing && progress>=1) progress=0
     play(!playing)
   }
@@ -170,7 +194,7 @@ async function main() {
   $('live').disabled=!rig.live
   if(!rig.live) $('live').title='Run server.py --live with an assigned RUA_ROBOT'
   tabs.forEach(id=>$(id).onclick=()=>select(id))
-  $('home').onclick=()=>view.wide(mode==='study')
+  $('home').onclick=()=>sort&&['live','projected','goals'].includes(mode)?sort.home():view.wide(mode==='study')
   for(const id of ['grid','axes']) $(id).onclick=()=>$(id).setAttribute('aria-pressed',view[id]())
   $('cameraNote').textContent='Single-pose fit · '+rig.median.toFixed(2)+' mm median surface error on withheld points.'
   if(rig.still) {
@@ -183,8 +207,9 @@ async function main() {
   if(rig.live) poll()
   let lastTime=performance.now()
   function render(t) {
+    if(sort && $('projected').disabled && sort.frames.length>1)$('projected').disabled=$('goals').disabled=false
     if(playing) {
-      const duration=mode==='study'?30000:recording.value==='check'?7200:17000
+      const duration=mode==='projected'?11500:mode==='study'?30000:recording.value==='check'?7200:17000
       progress=clamp(progress+Math.min(t-lastTime,100)*speed/duration)
       updateTimeline()
       if(progress>=1) play(false)
